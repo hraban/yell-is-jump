@@ -92,6 +92,11 @@ def multiplayer_test(url, out):
         check(got > 10, f"B receives A's voice up close: {got} frames")
         check(gains == [[ids[0], 1]], f"B hears A at full volume up close: {gains}")
         check(c.evaluate("window.debug.voice.out !== null"), "B's voice mixer is running")
+        check(a.evaluate("window.debug.voice.enc?.state") == "configured", "A encodes with Opus")
+        n, nb = a.evaluate("[window.debug.net.voiceSent, window.debug.net.voiceSentBytes]")
+        check(n > 10 and nb / n < 150, f"A's frames are compressed: {nb / max(n, 1):.0f} B each")
+        played = c.evaluate("window.debug.voice.played")
+        check(played > 10, f"B decodes A's voice: {played} frames")
         for pg in pages:
             pg.wait_for_function("window.debug.game.mode === 'play'", timeout=8000)
         # Player A holds SPACE to float; player B watches A's ghost rise.

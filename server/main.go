@@ -15,8 +15,11 @@
 //
 // Voice (binary frames):
 //
-//	client -> server  <μ-law samples>                one 20 ms frame of mic audio, 16 kHz mono
-//	server -> client  <id: uint32 BE><μ-law samples> the same, from player id
+//	client -> server  <codec: 1 byte><payload>        one 20 ms frame of mic audio, 16 kHz mono
+//	server -> client  <id: uint32 BE><codec><payload> the same, from player id
+//
+// The codec is 0 for μ-law (320 bytes) or 1 for an Opus packet; the server
+// doesn't look inside, the clients sort it out (see web/voice.js).
 //
 // Voice is the third exception: it only goes to players within earshot. The
 // server keeps each player's last reported blob position (x, h of "state")

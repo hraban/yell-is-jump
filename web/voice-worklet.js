@@ -44,22 +44,22 @@ class VoiceIn extends AudioWorkletProcessor {
   }
 }
 
-// Everyone else's voices, mixed. Each player's 16 kHz frames go into a queue
-// of their own, which starts playing once START samples are buffered (to ride
-// out network jitter), rebuffers when it runs dry and skips ahead when it
-// lags more than MAX behind. Each player's volume comes from the page.
+// Everyone else's voices, mixed. Each player's frames go into a queue of
+// their own, at whatever rate they were decoded at (16 kHz μ-law, 48 kHz from
+// Opus), which starts playing once START s are buffered (to ride out network
+// jitter), rebuffers when it runs dry and skips ahead when it lags more than
+// MAX behind. Each player's volume comes from the page.
 //
 // Messages from the page:
-//   {id, samples: Float32Array}   a frame of player id's voice
-//   {gains: [[id, gain], ...]}    volumes; anyone left out is silent
-//   {leave: id}                   forget player id
-const CAP = RATE; // queue capacity: 1 s
-const START = Math.round(RATE * 0.06);
-const MAX = Math.round(RATE * 0.25);
+//   {id, rate, samples: Float32Array}  a frame of player id's voice
+//   {gains: [[id, gain], ...]}         volumes; anyone left out is silent
+//   {leave: id}                        forget player id
+const CAP = 48000; // queue capacity, samples: 1 s at 48 kHz
+const START = 0.06; // s
+const MAX = 0.25; // s
 class VoiceOut extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.step = RATE / sampleRate; // queue samples per output sample
     this.gk = 1 - Math.exp(-1 / (0.02 * sampleRate)); // ~20 ms volume glide
     this.streams = new Map();
     this.port.onmessage = (e) => this.onMessage(e.data);
@@ -69,6 +69,10 @@ class VoiceOut extends AudioWorkletProcessor {
     let s = this.streams.get(id);
     if (!s) {
       s = {
+        rate: RATE, // of the queued samples
+        step: RATE / sampleRate, // queue samples per output sample
+        start: Math.round(RATE * START), // START and MAX, in queue samples
+        max: Math.round(RATE * MAX),
         q: new Float32Array(CAP),
         r: 0, // read index
         n: 0, // samples queued
@@ -85,13 +89,22 @@ class VoiceOut extends AudioWorkletProcessor {
   onMessage(m) {
     if (m.samples) {
       const s = this.stream(m.id);
+      if (m.rate !== s.rate) {
+        // a different codec, so a different rate: start the queue afresh
+        s.rate = m.rate;
+        s.step = m.rate / sampleRate;
+        s.start = Math.round(m.rate * START);
+        s.max = Math.round(m.rate * MAX);
+        s.r = s.n = s.t = 0;
+        s.playing = false;
+      }
       const k = Math.min(m.samples.length, CAP - s.n);
       for (let i = 0; i < k; i++) s.q[(s.r + s.n + i) % CAP] = m.samples[i];
       s.n += k;
-      if (s.n > MAX) {
+      if (s.n > s.max) {
         // too far behind: drop the backlog down to the start level
-        s.r = (s.r + s.n - START) % CAP;
-        s.n = START;
+        s.r = (s.r + s.n - s.start) % CAP;
+        s.n = s.start;
       }
     } else if (m.gains) {
       for (const s of this.streams.values()) s.gain = 0;
@@ -103,7 +116,7 @@ class VoiceOut extends AudioWorkletProcessor {
     const out = outputs[0][0];
     for (const s of this.streams.values()) {
       if (!s.playing) {
-        if (s.n < START) continue;
+        if (s.n < s.start) continue;
         s.playing = true;
       }
       for (let i = 0; i < out.length; i++) {
@@ -116,7 +129,7 @@ class VoiceOut extends AudioWorkletProcessor {
           b = s.q[(s.r + 1) % CAP];
         s.g += (s.gain - s.g) * this.gk;
         out[i] += (a + (b - a) * s.t) * s.g;
-        s.t += this.step;
+        s.t += s.step;
         while (s.t >= 1) {
           s.t -= 1;
           s.r = (s.r + 1) % CAP;

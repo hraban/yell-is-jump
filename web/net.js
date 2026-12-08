@@ -17,6 +17,7 @@ export class Net {
     this.onLeave = onLeave;
     this.voiceSent = 0; // frame counts, for debugging and the play-test
     this.voiceRecv = 0;
+    this.voiceSentBytes = 0;
     this.ws = null;
     this.id = null;
     this.online = false;
@@ -32,7 +33,7 @@ export class Net {
     ws.binaryType = "arraybuffer";
     ws.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
-        // voice: sender id (uint32, big-endian), then μ-law samples
+        // voice: sender id (uint32, big-endian), then the frame (voice.js)
         if (e.data.byteLength <= 4) return;
         this.voiceRecv++;
         const id = new DataView(e.data).getUint32(0);
@@ -107,6 +108,7 @@ export class Net {
       return;
     this.ws.send(bytes);
     this.voiceSent++;
+    this.voiceSentBytes += bytes.byteLength;
   }
 
   // Ask the server to start a run for everyone (dropped while offline).

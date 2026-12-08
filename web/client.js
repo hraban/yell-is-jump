@@ -19,7 +19,7 @@ import {
   parseSeed,
 } from "./game.js";
 import { Net } from "./net.js";
-import { Voice, hearGain, muLawEncode } from "./voice.js";
+import { Voice, hearGain } from "./voice.js";
 
 const FONT =
   'ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif';
@@ -250,7 +250,7 @@ const input = {
 // One audio context for everything: mic analysis, and voice chat both ways.
 // It starts suspended until a user gesture (startMic resumes it).
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-const voice = new Voice(audioCtx);
+const voice = new Voice(audioCtx, (bytes) => net.sendVoice(bytes));
 let analyser = null,
   abuf = null;
 
@@ -325,7 +325,7 @@ const TALK_DB = 6,
   TALK_HOLD = 0.3;
 function sendVoiceFrame(f32) {
   if (input.talkHold > 0 && performance.now() / 1000 - now < 0.25)
-    net.sendVoice(muLawEncode(f32));
+    voice.send(f32);
 }
 
 // Each frame: how loud everyone else is, from how far their blob is from ours.

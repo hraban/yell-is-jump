@@ -43,12 +43,16 @@ const COL = {
   dim: "#8c8aa8",
 };
 
-// ---------------------------------------------------------------- game
 const BEST_KEY = "yellIsJumpBest";
+
 const PLAYER_KEY = "yellIsJumpPlayer";
+
 const OLD_COLOR_KEY = "yellIsJumpColor"; // pre-player-config colour, migrated
+
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
 const PLAYER_NAME = /^[0-9a-z]{8}$/i;
+
 // Blob colour: light pastels only, so the dark face stays readable on any of them.
 function randomBlobColor() {
   const h = Math.random() * 360,
@@ -63,7 +67,7 @@ function randomBlobColor() {
   };
   return `#${f(0)}${f(8)}${f(4)}`;
 }
-// Name: 8 random alphanumeric characters.
+
 function randomPlayerName() {
   const chars =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -72,6 +76,7 @@ function randomPlayerName() {
     s += chars[Math.floor(Math.random() * chars.length)];
   return s;
 }
+
 // This player's config ({ name, color }), kept in localStorage as one JSON
 // object. Any field that's missing or invalid is picked at random and saved.
 const player = (() => {
@@ -97,16 +102,18 @@ const player = (() => {
   localStorage.removeItem(OLD_COLOR_KEY);
   return cfg;
 })();
-// `?seed=N` in the URL pins the level seed: every run and retry gets the same course.
+
 const game = new Game({
   seed: parseSeed(new URLSearchParams(location.search).get("seed")),
   best: +(localStorage.getItem(BEST_KEY) || 0),
 });
+
 let savedBest = game.best;
 
-// ---------------------------------------------------------------- canvas
 const cv = document.getElementById("c");
+
 const ctx = cv.getContext("2d");
+
 let scale = 1,
   offX = 0,
   offY = 0;
@@ -121,8 +128,8 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
-// ---------------------------------------------------------------- wobble helpers
-// Everything "boils" between 3 hand-drawn-looking frames, a few times a second.
+// Wobble helpers.  Everything "boils" between 3 hand-drawn-looking frames, a
+// few times a second.
 let now = 0,
   wf = 0;
 function hash(a, b, c) {
@@ -156,6 +163,7 @@ function wobRect(x, y, w, h, seed, col, c = 4, amp = 2.4) {
   ctx.closePath();
   ctx.fill();
 }
+
 function wobCircle(x, y, r, seed, col, sx = 1, sy = 1, n = 16, amp = 0.08) {
   ctx.fillStyle = col;
   ctx.beginPath();
@@ -170,6 +178,7 @@ function wobCircle(x, y, r, seed, col, sx = 1, sy = 1, n = 16, amp = 0.08) {
   ctx.closePath();
   ctx.fill();
 }
+
 function drawText(str, x, y, size, color, align = "center") {
   ctx.font = `800 ${size}px ${FONT}`;
   ctx.textBaseline = "middle";
@@ -184,10 +193,12 @@ function drawText(str, x, y, size, color, align = "center") {
     cx += ctx.measureText(ch).width;
   }
 }
+
 function wordWidth(str, size) {
   ctx.font = `800 ${size}px ${FONT}`;
   return ctx.measureText(str).width + size * 0.7;
 }
+
 // A "rule word" tile: outlined (noun-ish) or filled (property-ish).
 function drawWord(str, x, y, size, color, filled) {
   const bw = wordWidth(str, size),
@@ -203,6 +214,7 @@ function drawWord(str, x, y, size, color, filled) {
     drawText(str, x, y + 1, size, color);
   }
 }
+
 function drawWords(words, cx, y, size) {
   const gap = size * 0.45;
   const ws = words.map((w) => wordWidth(w[0], size));
@@ -214,8 +226,8 @@ function drawWords(words, cx, y, size) {
   });
 }
 
-// ---------------------------------------------------------------- audio & input levels
-// Everything the player does, boiled down to the numbers the game consumes.
+// Audio & input levels.  Everything the player does, boiled down to the numbers
+// the game consumes.
 const input = {
   micOK: false,
   noiseFloor: -60,
@@ -231,23 +243,30 @@ const input = {
   rightHeld: false,
   leftHeld: false,
 };
+
 let audioCtx = null,
   analyser = null,
   abuf = null;
+
 // Room-noise calibration runs alongside the game, not as part of it: on the
 // first run (during the countdown) and whenever "recalibrate" is pressed.
 let calibSamples = [],
   calibT = 0, // seconds of listening left; 0: not calibrating
   calibrated = false;
+
 function calibrate() {
   calibSamples = [];
   calibT = CALIB_TIME;
 }
+
 const statusEl = document.getElementById("status");
+
 const rangeEl = document.getElementById("range");
+
 rangeEl.addEventListener("input", () => {
   input.rangeDb = +rangeEl.value;
 });
+
 input.rangeDb = +rangeEl.value;
 
 // Ask for the microphone as soon as the page loads, so the permission prompt
@@ -290,12 +309,14 @@ async function startMic() {
   await audioCtx.resume();
   return true;
 }
+
 function readDb() {
   analyser.getFloatTimeDomainData(abuf);
   let s = 0;
   for (let i = 0; i < abuf.length; i++) s += abuf[i] * abuf[i];
   return 20 * Math.log10(Math.sqrt(s / abuf.length) + 1e-9);
 }
+
 // McLeod-style pitch detector on the buffer readDb() just filled: normalized
 // square difference function, first key maximum above 0.85 * the global max,
 // parabolic interpolation. Returns Hz, or 0 if the sound isn't clearly pitched.
@@ -577,6 +598,7 @@ function drawBlob(b) {
     ctx.fill();
   }
 }
+
 function ownBlob() {
   return {
     ...game.blob,

@@ -651,6 +651,10 @@ function draw() {
         i < done ? COL.yellow : COL.meterOff,
         4,
       );
+  } else if (mode === "countdown") {
+    drawHud();
+    drawText("get ready...", W / 2, 150, 30, COL.text);
+    drawText(`${game.countdownLeft()}`, W / 2, 260, 120, COL.yellow);
   } else if (mode === "play") {
     drawHud();
     if (game.camX < 500) {

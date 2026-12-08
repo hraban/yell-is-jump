@@ -29,10 +29,10 @@ def playtest_url(url, out):
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
 
-    # 2 s near-silence (calibration), then loud low / soft high / silent / mid hum.
+    # 7.5 s near-silence (calibration + 5 s countdown), then loud low / soft high / silent / mid hum.
     wav = os.path.join(out, "mic.wav")
     subprocess.run(["sox", "-n", "-r", "48000", "-c", "1", wav,
-                    "synth", "2", "sine", "220", "vol", "0.002", ":",
+                    "synth", "7.5", "sine", "220", "vol", "0.002", ":",
                     "synth", "1.5", "sine", "110", "vol", "0.6", ":",
                     "synth", "1", "sine", "600", "vol", "0.05", ":",
                     "synth", "1", "sine", "220", "vol", "0.0", ":",
@@ -53,6 +53,8 @@ def playtest_url(url, out):
         pg.screenshot(path=f"{out}/01-title.png")
         pg.mouse.click(640, 360); time.sleep(0.7)
         pg.screenshot(path=f"{out}/02-calib.png"); print("calib", pg.evaluate(state))
+        time.sleep(2); pg.screenshot(path=f"{out}/02b-countdown.png"); print("countdown", pg.evaluate(state))
+        pg.wait_for_function("window.debug.game.mode !== 'calib' && window.debug.game.mode !== 'countdown'", timeout=10000)
         for i in range(10):
             time.sleep(0.6)
             s = pg.evaluate(state); print(f"t{i}", s)

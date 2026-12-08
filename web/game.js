@@ -21,6 +21,7 @@ export const R = 17; // blob radius
 export const HMAX = ROWS * T - 2 * R;
 export const CALIB_TIME = 1.6; // seconds spent listening to the room
 export const RETRY_DELAY = 0.6; // seconds after a bonk before a retry is accepted
+export const COUNTDOWN_TIME = 5; // seconds of "get ready" before a run actually starts
 
 export function hzToPitch(hz) {
   if (hz <= 0) return 0;
@@ -68,7 +69,7 @@ export class Game {
   constructor({ seed = null, best = 0 } = {}) {
     this.fixedSeed = seed;
     this.best = best;
-    this.mode = "title"; // title | calib | play | bonk
+    this.mode = "title"; // title | calib | countdown | play | bonk
     this.modeT = 0;
     this.t = 0; // total elapsed game time
     this.quietSinceBonk = false;
@@ -94,17 +95,25 @@ export class Game {
     this.modeT = 0;
   }
 
-  // Fresh run, optionally preceded by a room-noise calibration phase.
+  // Fresh run, optionally preceded by a room-noise calibration phase, and
+  // always by a countdown.
   start(calibrate) {
     this.reset();
-    this.setMode(calibrate ? "calib" : "play");
+    this.setMode(calibrate ? "calib" : "countdown");
+  }
+
+  // Whole seconds left on the countdown (5, 4, ... 1), or 0 outside it.
+  countdownLeft() {
+    return this.mode === "countdown"
+      ? Math.max(1, Math.ceil(COUNTDOWN_TIME - this.modeT))
+      : 0;
   }
 
   // Restart after a bonk. Returns whether the retry was accepted.
   retry() {
     if (this.mode !== "bonk" || this.modeT < RETRY_DELAY) return false;
     this.reset();
-    this.setMode("play");
+    this.setMode("countdown");
     return true;
   }
 
@@ -162,7 +171,13 @@ export class Game {
 
     if (this.mode === "calib") {
       blob.h = 0;
-      if (this.modeT > CALIB_TIME) this.setMode("play");
+      if (this.modeT > CALIB_TIME) this.setMode("countdown");
+      return;
+    }
+    if (this.mode === "countdown") {
+      blob.h = 0;
+      blob.vh = 0;
+      if (this.modeT >= COUNTDOWN_TIME) this.setMode("play");
       return;
     }
     if (this.mode === "title") {

@@ -11,11 +11,13 @@ export const W = 960, // visible world width: obstacles are generated this far a
   ROWS = 20;
 // Horizontal speed is v = SPEED_MIN + SPEED_PITCH * pitch, with pitch in 0..1
 // (log-scaled between PITCH_LO and PITCH_HI Hz). Silence / unvoiced sound counts
-// as pitch 0, so the blob always creeps forward at SPEED_MIN.
-export const SPEED_MIN = 100; // px/s at the lowest pitch (or silence)
+// as PITCH_REST, halfway, so the base speed sits midway between the slowest
+// (lowest pitch) and fastest (highest pitch): singing low slows the blob down.
+export const SPEED_MIN = 100; // px/s at the lowest pitch
 export const SPEED_PITCH = 200; // extra px/s at the highest pitch
 export const PITCH_LO = 90, // Hz mapped to pitch 0
   PITCH_HI = 700; // Hz mapped to pitch 1
+export const PITCH_REST = 0.5; // pitch assumed during silence: the base speed
 export const BX = 230; // blob screen x
 export const R = 17; // blob radius
 export const HMAX = ROWS * T - 2 * R;
@@ -164,7 +166,7 @@ export class Game {
   //   level: how high to float (mic or keyboard, whichever is louder)
   //   voice: mic loudness alone; yelling it retries after a bonk
   //   pitch: how fast to roll
-  update(dt, { level = 0, voice = 0, pitch = 0 } = {}) {
+  update(dt, { level = 0, voice = 0, pitch = PITCH_REST } = {}) {
     this.t += dt;
     this.modeT += dt;
     this.bannerT = Math.max(0, this.bannerT - dt);

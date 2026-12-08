@@ -12,6 +12,7 @@ import {
   HMAX,
   CALIB_TIME,
   hzToPitch,
+  PITCH_REST,
   speed,
   strHash,
   parseSeed,
@@ -170,12 +171,13 @@ const input = {
   micLevel: 0,
   kbLevel: 0,
   level: 0,
-  micPitch: 0, // smoothed mic pitch, 0..1
-  kbPitch: 0,
-  pitch: 0,
+  micPitch: PITCH_REST, // smoothed mic pitch, 0..1
+  kbPitch: PITCH_REST,
+  pitch: PITCH_REST,
   pitchHz: 0, // last raw detected frequency, for debugging / the HUD
   spaceHeld: false,
   rightHeld: false,
+  leftHeld: false,
 };
 let audioCtx = null,
   analyser = null,
@@ -310,14 +312,23 @@ function updateInput(dt) {
     } else input.pitchHz = 0;
     if (rawPitch >= 0)
       input.micPitch += (rawPitch - input.micPitch) * (1 - Math.exp(-dt * 10));
-    // unvoiced or silent: glide back down to the base speed
-    else input.micPitch -= input.micPitch * (1 - Math.exp(-dt * 3));
+    // unvoiced or silent: glide back to the base speed
+    else
+      input.micPitch += (PITCH_REST - input.micPitch) * (1 - Math.exp(-dt * 3));
   }
-  // keyboard fallback for pitch: hold RIGHT ARROW to sing higher
-  input.kbPitch = input.rightHeld
-    ? Math.min(1, input.kbPitch + dt * 1.5)
-    : Math.max(0, input.kbPitch - dt * 2);
-  input.pitch = Math.max(input.micPitch, input.kbPitch);
+  // keyboard fallback for pitch: hold RIGHT ARROW to sing higher, LEFT lower;
+  // let go and it drifts back to the base speed
+  const kbDir = (input.rightHeld ? 1 : 0) - (input.leftHeld ? 1 : 0);
+  if (kbDir)
+    input.kbPitch = Math.min(1, Math.max(0, input.kbPitch + kbDir * dt * 1.5));
+  else if (input.kbPitch > PITCH_REST)
+    input.kbPitch = Math.max(PITCH_REST, input.kbPitch - dt * 2);
+  else input.kbPitch = Math.min(PITCH_REST, input.kbPitch + dt * 2);
+  // whichever strays further from the base speed wins
+  input.pitch =
+    Math.abs(input.kbPitch - PITCH_REST) > Math.abs(input.micPitch - PITCH_REST)
+      ? input.kbPitch
+      : input.micPitch;
   // fast attack, slower release: keeps the blob from jittering
   const k =
     raw > input.micLevel ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 7);
@@ -705,7 +716,7 @@ function draw() {
         24,
       );
     drawText(
-      "(it will ask for your microphone. no mic? hold SPACE to rise, RIGHT to speed up)",
+      "(it will ask for your microphone. no mic? hold SPACE to rise, RIGHT/LEFT for speed)",
       W / 2,
       400,
       15,
@@ -847,9 +858,10 @@ cv.addEventListener("pointerdown", () => {
   wantStart();
 });
 addEventListener("keydown", (e) => {
-  if (e.code === "ArrowRight") {
+  if (e.code === "ArrowRight" || e.code === "ArrowLeft") {
     e.preventDefault();
-    input.rightHeld = true;
+    if (e.code === "ArrowRight") input.rightHeld = true;
+    else input.leftHeld = true;
     return;
   }
   if (e.code !== "Space") return;
@@ -866,6 +878,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.code === "Space") input.spaceHeld = false;
   if (e.code === "ArrowRight") input.rightHeld = false;
+  if (e.code === "ArrowLeft") input.leftHeld = false;
 });
 document.getElementById("recal").addEventListener("click", async (e) => {
   e.currentTarget.blur();

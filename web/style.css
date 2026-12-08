@@ -1,0 +1,50 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #08080c;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: pointer;
+}
+#panel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  background: #1a1b28;
+  color: #f3ead9;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font:
+    700 13px ui-rounded,
+    "Arial Rounded MT Bold",
+    "Comic Sans MS",
+    system-ui,
+    sans-serif;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  opacity: 0.85;
+  user-select: none;
+}
+#panel input[type="range"] {
+  accent-color: #f2d65c;
+  width: 110px;
+}
+#panel button {
+  font: inherit;
+  background: #f2d65c;
+  color: #14141c;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+#panel .dim {
+  color: #8c8aa8;
+  font-weight: 600;
+}

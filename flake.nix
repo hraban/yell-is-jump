@@ -37,7 +37,7 @@
               enable = true;
               strict = true;
             };
-            # HTML, CSS (inline) and JS under web/.
+            # HTML, CSS and JS under web/.
             programs.prettier.enable = true;
           };
 

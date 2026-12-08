@@ -328,15 +328,20 @@ function sendVoiceFrame(f32) {
     voice.send(f32);
 }
 
-// Each frame: how loud everyone else is, from how far their blob is from ours.
-// (In follow mode our ears stay with our own blob.)
+// Each frame: how loud everyone else is, from how far their blob is from our
+// ears. In follow mode our ears ride along with the player we watch: we hear
+// what they hear, and them at full volume. (The server routes the frames to
+// match; see the "follow" field of our state.)
 let voiceGains = [];
 function updateVoice() {
-  const x = game.blobCenter().x + game.camX,
-    h = game.blob.h;
+  const x = watched ? watched.x : game.blobCenter().x + game.camX,
+    h = watched ? watched.h : game.blob.h;
   voiceGains = net
     .activePeers()
-    .map((p) => [p.id, hearGain(Math.hypot(p.x - x, p.h - h))])
+    .map((p) => [
+      p.id,
+      p === watched ? 1 : hearGain(Math.hypot(p.x - x, p.h - h)),
+    ])
     .filter(([, g]) => g > 0);
   voice.setGains(voiceGains);
 }
@@ -1137,6 +1142,7 @@ function frame(t) {
     score: game.score,
     name: player.name,
     color: player.color,
+    follow: watched?.id ?? 0, // the server routes voice by it
   });
   if (game.best !== savedBest) {
     savedBest = game.best;

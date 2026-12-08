@@ -133,6 +133,13 @@ def multiplayer_test(url, out):
         got2, sent2 = c.evaluate("window.debug.net.voiceRecv"), a.evaluate("window.debug.net.voiceSent")
         check(sent2 - sent > 5 and got2 == got, f"B stops receiving A from afar: A sent {sent2 - sent}, B got {got2 - got}")
         check(c.evaluate("window.debug.voiceGains()") == [], "B hears nobody from afar")
+        # Follow mode moves B's ears to A: B hears A again, at full volume.
+        c.click("#follow"); time.sleep(0.5)
+        got = c.evaluate("window.debug.net.voiceRecv"); time.sleep(1)
+        got2 = c.evaluate("window.debug.net.voiceRecv")
+        check(got2 - got > 5, f"B receives A's voice while following from afar: {got2 - got} frames")
+        gains = c.evaluate("window.debug.voiceGains()")
+        check(gains == [[ids[0], 1]], f"B hears A at full volume while following: {gains}")
         print("errors:", errs)
         b.close()
     return 1 if errs or fails else 0

@@ -10,6 +10,7 @@
 //
 //	server -> client  {"type":"welcome","id":N}
 //	client -> server  {"type":"state",...}           relayed to everyone else, with "id"
+//	                                                 (x, h and follow also steer voice, below)
 //	client -> server  {"type":"start","seed":S?}     relayed to everyone incl. sender, with "id" and "seed"
 //	server -> client  {"type":"leave","id":N}        a player disconnected
 //
@@ -27,6 +28,11 @@
 // actual distance fade (inverse square, silent at about a quarter screen);
 // hearRange is that cutoff plus slack for positions that are a frame or two
 // old.
+//
+// A player in follow mode (bonked, watching someone else run) says whom in
+// the "follow" field of its state (a player id, 0 for nobody). Its ears then
+// move to that player: it gets what anyone within hearRange of the followed
+// player says, and everything the followed player says, at any distance.
 package main
 
 import (
@@ -71,6 +77,7 @@ type client struct {
 	// Last reported blob position (world px), guarded by the hub's mu.
 	x, h   float64
 	hasPos bool
+	follow int // id of the player this one is watching in follow mode, or 0
 }
 
 type hub struct {
@@ -142,7 +149,7 @@ func (h *hub) relayVoice(c *client, audio []byte) {
 		return
 	}
 	for id, o := range h.clients {
-		if id == c.id || !o.hasPos || math.Hypot(o.x-c.x, o.h-c.h) > hearRange {
+		if id == c.id || !h.hears(o, c) {
 			continue
 		}
 		if len(o.send) > sendQueue/2 {
@@ -155,17 +162,34 @@ func (h *hub) relayVoice(c *client, audio []byte) {
 	}
 }
 
-// setPos records c's blob position from a "state" message.
+// hears reports whether listener o should get speaker c's voice: o follows
+// c, or o's ears (its own blob, or the blob of whoever it follows) are within
+// hearRange of c. Called with mu held.
+func (h *hub) hears(o, c *client) bool {
+	if o.follow == c.id {
+		return true
+	}
+	ears := o
+	if f, ok := h.clients[o.follow]; ok && f.hasPos {
+		ears = f
+	}
+	return ears.hasPos && math.Hypot(ears.x-c.x, ears.h-c.h) <= hearRange
+}
+
+// setPos records c's blob position, and whom it follows, from a "state"
+// message.
 func (h *hub) setPos(c *client, msg map[string]json.RawMessage) {
 	var x, y *float64
+	var follow int
 	_ = json.Unmarshal(msg["x"], &x)
 	_ = json.Unmarshal(msg["h"], &y)
-	if x == nil || y == nil {
-		return
-	}
+	_ = json.Unmarshal(msg["follow"], &follow)
 	h.mu.Lock()
-	c.x, c.h, c.hasPos = *x, *y, true
-	h.mu.Unlock()
+	defer h.mu.Unlock()
+	c.follow = follow
+	if x != nil && y != nil {
+		c.x, c.h, c.hasPos = *x, *y, true
+	}
 }
 
 // handle processes one incoming message from c.

@@ -21,7 +21,7 @@
       ];
 
       perSystem =
-        { pkgs, ... }:
+        { config, pkgs, ... }:
         let
           python = pkgs.python3.withPackages (ps: [ ps.playwright ]);
           playwrightEnv = {
@@ -69,6 +69,7 @@
                 pkgs.go
                 python
                 pkgs.sox # generate test audio for the fake microphone
+                config.treefmt.build.wrapper # `treefmt`: same formatters as `nix fmt`
               ];
             }
             // playwrightEnv

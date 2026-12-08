@@ -63,6 +63,11 @@ export class Net {
       sq: m.sq,
       mouth: m.mouth,
       score: m.score,
+      // player name; anything but 8 alphanumerics is dropped
+      name:
+        typeof m.name === "string" && /^[0-9a-z]{8}$/i.test(m.name)
+          ? m.name
+          : null,
       // blob colour; anything but #rrggbb falls back to the default
       color:
         typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color)

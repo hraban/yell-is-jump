@@ -45,10 +45,11 @@ const COL = {
 
 // ---------------------------------------------------------------- game
 const BEST_KEY = "yellIsJumpBest";
-const COLOR_KEY = "yellIsJumpColor";
+const PLAYER_KEY = "yellIsJumpPlayer";
+const OLD_COLOR_KEY = "yellIsJumpColor"; // pre-player-config colour, migrated
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-// This player's blob colour: kept in localStorage, picked at random the first
-// time. Light pastels only, so the dark face stays readable on any of them.
+const PLAYER_NAME = /^[0-9a-z]{8}$/i;
+// Blob colour: light pastels only, so the dark face stays readable on any of them.
 function randomBlobColor() {
   const h = Math.random() * 360,
     s = 0.55 + Math.random() * 0.3,
@@ -62,12 +63,39 @@ function randomBlobColor() {
   };
   return `#${f(0)}${f(8)}${f(4)}`;
 }
-const blobColor = (() => {
-  const stored = localStorage.getItem(COLOR_KEY);
-  if (stored && HEX_COLOR.test(stored)) return stored;
-  const c = randomBlobColor();
-  localStorage.setItem(COLOR_KEY, c);
-  return c;
+// Name: 8 random alphanumeric characters.
+function randomPlayerName() {
+  const chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let s = "";
+  for (let i = 0; i < 8; i++)
+    s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+// This player's config ({ name, color }), kept in localStorage as one JSON
+// object. Any field that's missing or invalid is picked at random and saved.
+const player = (() => {
+  let stored = {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PLAYER_KEY));
+    if (parsed && typeof parsed === "object") stored = parsed;
+  } catch {}
+  const oldColor = localStorage.getItem(OLD_COLOR_KEY);
+  const cfg = {
+    name:
+      typeof stored.name === "string" && PLAYER_NAME.test(stored.name)
+        ? stored.name
+        : randomPlayerName(),
+    color:
+      typeof stored.color === "string" && HEX_COLOR.test(stored.color)
+        ? stored.color
+        : oldColor && HEX_COLOR.test(oldColor)
+          ? oldColor
+          : randomBlobColor(),
+  };
+  localStorage.setItem(PLAYER_KEY, JSON.stringify(cfg));
+  localStorage.removeItem(OLD_COLOR_KEY);
+  return cfg;
 })();
 // `?seed=N` in the URL pins the level seed: every run and retry gets the same course.
 const game = new Game({
@@ -555,7 +583,7 @@ function ownBlob() {
     x: game.blobCenter().x,
     mode: game.mode,
     mouth: input.level,
-    color: blobColor,
+    color: player.color,
   };
 }
 
@@ -963,7 +991,8 @@ function frame(t) {
     sq: +blob.sq.toFixed(2),
     mouth: +input.level.toFixed(2),
     score: game.score,
-    color: blobColor,
+    name: player.name,
+    color: player.color,
   });
   if (game.best !== savedBest) {
     savedBest = game.best;

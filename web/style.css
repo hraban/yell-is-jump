@@ -11,60 +11,51 @@ canvas {
   height: 100vh;
   cursor: pointer;
 }
-#panel {
+#bar {
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
   background: #1a1b28;
   color: #f3ead9;
-  border-radius: 8px;
-  padding: 8px 12px;
+  padding: 12px 24px;
   font:
-    700 13px ui-rounded,
+    700 26px ui-rounded,
     "Arial Rounded MT Bold",
     "Comic Sans MS",
     system-ui,
     sans-serif;
   display: flex;
-  gap: 12px;
+  justify-content: space-between;
   align-items: center;
+  gap: 24px;
   opacity: 0.85;
   user-select: none;
 }
+#tribute a {
+  color: #f2d65c;
+}
+#panel {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
 #panel input[type="range"] {
   accent-color: #f2d65c;
-  width: 110px;
+  width: 220px;
+  vertical-align: middle;
 }
 #panel button {
   font: inherit;
   background: #f2d65c;
   color: #14141c;
   border: 0;
-  border-radius: 6px;
-  padding: 4px 10px;
+  border-radius: 12px;
+  padding: 8px 20px;
   cursor: pointer;
 }
 #panel .dim {
   color: #8c8aa8;
   font-weight: 600;
-}
-#tribute {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  background: #1a1b28;
-  color: #f3ead9;
-  border-radius: 8px;
-  padding: 8px 12px;
-  font:
-    700 13px ui-rounded,
-    "Arial Rounded MT Bold",
-    "Comic Sans MS",
-    system-ui,
-    sans-serif;
-  opacity: 0.85;
-  user-select: none;
-}
-#tribute a {
-  color: #f2d65c;
 }

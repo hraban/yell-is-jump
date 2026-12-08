@@ -48,3 +48,23 @@ canvas {
   color: #8c8aa8;
   font-weight: 600;
 }
+#tribute {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  background: #1a1b28;
+  color: #f3ead9;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font:
+    700 13px ui-rounded,
+    "Arial Rounded MT Bold",
+    "Comic Sans MS",
+    system-ui,
+    sans-serif;
+  opacity: 0.85;
+  user-select: none;
+}
+#tribute a {
+  color: #f2d65c;
+}

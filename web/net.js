@@ -63,6 +63,11 @@ export class Net {
       sq: m.sq,
       mouth: m.mouth,
       score: m.score,
+      // blob colour; anything but #rrggbb falls back to the default
+      color:
+        typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color)
+          ? m.color
+          : null,
       recvT: now,
     });
   }

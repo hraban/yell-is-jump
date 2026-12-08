@@ -45,6 +45,30 @@ const COL = {
 
 // ---------------------------------------------------------------- game
 const BEST_KEY = "yellIsJumpBest";
+const COLOR_KEY = "yellIsJumpColor";
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+// This player's blob colour: kept in localStorage, picked at random the first
+// time. Light pastels only, so the dark face stays readable on any of them.
+function randomBlobColor() {
+  const h = Math.random() * 360,
+    s = 0.55 + Math.random() * 0.3,
+    l = 0.72 + Math.random() * 0.1;
+  const f = (n) => {
+    const k = (n + h / 30) % 12,
+      v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+const blobColor = (() => {
+  const stored = localStorage.getItem(COLOR_KEY);
+  if (stored && HEX_COLOR.test(stored)) return stored;
+  const c = randomBlobColor();
+  localStorage.setItem(COLOR_KEY, c);
+  return c;
+})();
 // `?seed=N` in the URL pins the level seed: every run and retry gets the same course.
 const game = new Game({
   seed: parseSeed(new URLSearchParams(location.search).get("seed")),
@@ -444,7 +468,7 @@ function drawGround() {
   }
 }
 
-// b: { x (screen x of the centre), h, vh, sq, mode, mouth }
+// b: { x (screen x of the centre), h, vh, sq, mode, mouth, color }
 function drawBlob(b) {
   const blob = b,
     mode = b.mode;
@@ -468,7 +492,7 @@ function drawBlob(b) {
   );
   ctx.fill();
 
-  wobCircle(c.x, cy, R, 77, COL.blob, sx, sy, 18, 0.07);
+  wobCircle(c.x, cy, R, 77, b.color || COL.blob, sx, sy, 18, 0.07);
   // face looks to the right
   const ex = c.x + 3,
     ey = cy - 4 * sy;
@@ -531,6 +555,7 @@ function ownBlob() {
     x: game.blobCenter().x,
     mode: game.mode,
     mouth: input.level,
+    color: blobColor,
   };
 }
 
@@ -545,7 +570,7 @@ function drawGhosts() {
       const right = sx > W;
       const ax = right ? W - 12 : 34; // clear of the loudness meter
       ctx.globalAlpha = 0.6;
-      ctx.fillStyle = COL.blob;
+      ctx.fillStyle = p.color || COL.blob;
       ctx.beginPath();
       ctx.moveTo(ax + (right ? 8 : -8), y);
       ctx.lineTo(ax + (right ? -4 : 4), y - 7);
@@ -558,7 +583,13 @@ function drawGhosts() {
     for (let i = p.trail.length - 1; i >= 2; i -= 2) {
       const t = p.trail[i];
       ctx.globalAlpha = GHOST_ALPHA * 0.35 * (1 - i / p.trail.length);
-      wobCircle(t.x - game.camX, GY - t.h - R, R * 0.9, 77, COL.blob);
+      wobCircle(
+        t.x - game.camX,
+        GY - t.h - R,
+        R * 0.9,
+        77,
+        p.color || COL.blob,
+      );
     }
     ctx.globalAlpha = GHOST_ALPHA;
     drawBlob({
@@ -568,6 +599,7 @@ function drawGhosts() {
       sq: p.sq || 0,
       mode: p.mode,
       mouth: p.mouth || 0,
+      color: p.color,
     });
     if (p.mode === "play" || p.mode === "bonk")
       drawText(`${p.score ?? 0}`, sx, GY - p.h - 2 * R - 14, 13, COL.dim);
@@ -931,6 +963,7 @@ function frame(t) {
     sq: +blob.sq.toFixed(2),
     mouth: +input.level.toFixed(2),
     score: game.score,
+    color: blobColor,
   });
   if (game.best !== savedBest) {
     savedBest = game.best;

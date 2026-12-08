@@ -45,9 +45,7 @@
             name = "serve";
             runtimeInputs = [ pkgs.static-web-server ];
             text = ''
-              echo "Yell Is Jump on http://localhost:8000"
-              exec static-web-server \
-                --host 127.0.0.1 --port 8000 --root ${self}/web
+              exec static-web-server --root ${self}/web "$@"
             '';
           });
         };

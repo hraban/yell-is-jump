@@ -1,6 +1,6 @@
 // Multiplayer link: a websocket to the relay server at /ws on the page's own
-// host. Without a server (plain static hosting) it quietly stays offline and the
-// game is single-player. Peer state is kept here; rendering is client.js's job.
+// host, which also serves this page. Every run is started through the server,
+// even with only one player. Peer state is kept here; rendering is client.js's job.
 
 const SEND_EVERY = 0.05; // s between our state updates (20 Hz)
 const STALE_AFTER = 3; // s without an update before a peer counts as gone (e.g. a hidden tab)
@@ -15,18 +15,12 @@ export class Net {
     this.online = false;
     this.peers = new Map(); // id -> peer (see onState)
     this.sendT = 0;
-    this.everConnected = false;
     this.connect();
   }
 
   connect() {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    let ws;
-    try {
-      ws = new WebSocket(`${proto}//${location.host}/ws`);
-    } catch {
-      return;
-    }
+    const ws = new WebSocket(`${proto}//${location.host}/ws`);
     this.ws = ws;
     ws.onmessage = (e) => {
       let m;
@@ -38,7 +32,6 @@ export class Net {
       if (m.type === "welcome") {
         this.id = m.id;
         this.online = true;
-        this.everConnected = true;
       } else if (m.type === "state") this.onState(m);
       else if (m.type === "leave") this.peers.delete(m.id);
       else if (m.type === "start") this.onStart(m.seed, m.id);
@@ -47,9 +40,7 @@ export class Net {
       this.online = false;
       this.ws = null;
       this.peers.clear();
-      // Only keep trying if a server was there once: static hosting has none.
-      if (this.everConnected)
-        setTimeout(() => this.connect(), RETRY_EVERY * 1000);
+      setTimeout(() => this.connect(), RETRY_EVERY * 1000);
     };
   }
 
@@ -80,12 +71,9 @@ export class Net {
     if (this.ws && this.online) this.ws.send(JSON.stringify(obj));
   }
 
-  // Ask the server to start a run for everyone. Returns false when offline,
-  // in which case the caller starts locally.
+  // Ask the server to start a run for everyone (dropped while offline).
   requestStart(seed) {
-    if (!this.online) return false;
     this.send(seed === null ? { type: "start" } : { type: "start", seed });
-    return true;
   }
 
   // Peers we've heard from recently.

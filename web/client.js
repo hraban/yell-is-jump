@@ -762,17 +762,19 @@ function draw() {
     }
   }
   if (calibT > 0) drawCalibration();
-  if (net.online) {
-    const n = net.activePeers().length + 1;
-    drawText(
-      n > 1 ? `${n} players online` : "online: just you",
-      W - 24,
-      80,
-      13,
-      COL.dim,
-      "right",
-    );
-  }
+  const n = net.activePeers().length + 1;
+  drawText(
+    !net.online
+      ? "offline: reconnecting..."
+      : n > 1
+        ? `${n} players online`
+        : "online: just you",
+    W - 24,
+    80,
+    13,
+    COL.dim,
+    "right",
+  );
   ctx.restore();
 }
 
@@ -832,7 +834,7 @@ function requestStart() {
   // per second is plenty while the server's answer is on its way.
   if (net.othersBusy() || now - lastRequest < 1) return;
   lastRequest = now;
-  if (!net.requestStart(game.fixedSeed)) startRun(null);
+  net.requestStart(game.fixedSeed);
 }
 
 // Our input wants a new run: from the title screen, or after a bonk.

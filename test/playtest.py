@@ -1,29 +1,11 @@
 """Headless play-test: feeds chromium a fake microphone from a WAV file and
 takes screenshots. Run inside `nix develop`:
-    python3 test/playtest.py [OUTDIR]                  # serve ./web ourselves
-    python3 test/playtest.py --dir DIR [OUTDIR]        # serve static assets from DIR
     python3 test/playtest.py --url URL [OUTDIR]        # hit an already-running server
     python3 test/playtest.py --server BIN [OUTDIR]     # start the multiplayer server BIN, test it
                                                        # single-player and with two players
 """
-import argparse, functools, http.server, os, socket, subprocess, sys, threading, time
+import argparse, os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright
-
-DEFAULT_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
-
-
-def playtest_dir(root, out):
-    """Serve the static assets in `root` on a throwaway local port and play-test them."""
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=os.path.abspath(root))
-    handler.log_message = lambda *a: None
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        return playtest_url(f"http://127.0.0.1:{srv.server_address[1]}/index.html", out)
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
 
 def make_wav(out):
     """Fake microphone input: 7.5 s near-silence (calibration during the 5 s
@@ -43,11 +25,9 @@ def launch(p, wav):
                                    f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])
 
 
-def watch_errors(pg, errs, online):
+def watch_errors(pg, errs):
     pg.on("pageerror", lambda e: errs.append(str(e)))
     def console(m):
-        # Without a multiplayer server the websocket can't connect: expected.
-        if not online and "WebSocket" in m.text: return
         if m.type in ("error", "warning"): errs.append(m.text)
     pg.on("console", console)
 
@@ -65,7 +45,7 @@ def playtest_server(binary, out):
                 socket.create_connection(("127.0.0.1", port)).close(); break
             except OSError:
                 time.sleep(0.1)
-        rc = playtest_url(url, os.path.join(out, "single"), online=True)
+        rc = playtest_url(url, os.path.join(out, "single"))
         return rc or multiplayer_test(url, os.path.join(out, "multi"))
     finally:
         srv.terminate(); srv.wait()
@@ -86,7 +66,7 @@ def multiplayer_test(url, out):
         pages = []
         for _ in range(2):
             pg = b.new_context(viewport={"width": 1280, "height": 720}).new_page()
-            watch_errors(pg, errs, True)
+            watch_errors(pg, errs)
             pg.goto(url)
             pages.append(pg)
         a, c = pages
@@ -118,8 +98,8 @@ def multiplayer_test(url, out):
     return 1 if errs or fails else 0
 
 
-def playtest_url(url, out, online=False):
-    """Play-test the game at `url` (a web server that is already hosting it).
+def playtest_url(url, out):
+    """Play-test the game at `url` (a game server that is already running).
     Screenshots and the generated mic WAV go to `out`. Returns 0 on success."""
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
@@ -134,8 +114,10 @@ def playtest_url(url, out, online=False):
         b = launch(p, wav)
         pg = b.new_page(viewport={"width": 1280, "height": 720})
         errs = []
-        watch_errors(pg, errs, online)
-        pg.goto(url); time.sleep(0.8)
+        watch_errors(pg, errs)
+        pg.goto(url)
+        pg.wait_for_function("window.debug.net.online", timeout=5000)
+        time.sleep(0.8)
         pg.screenshot(path=f"{out}/01-title.png")
         pg.mouse.click(640, 360); time.sleep(0.7)
         pg.screenshot(path=f"{out}/02-calib.png"); print("calib", pg.evaluate(state))
@@ -157,17 +139,14 @@ def playtest_url(url, out, online=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    src = ap.add_mutually_exclusive_group()
-    src.add_argument("--dir", default=DEFAULT_ROOT, help="directory of static assets to serve (default: ./web)")
-    src.add_argument("--url", help="URL of a web server already hosting the game")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--url", help="URL of a game server that is already running")
     src.add_argument("--server", help="multiplayer server binary to start and test (single- and two-player)")
     ap.add_argument("out", nargs="?", default="playtest-out", help="output directory (default: playtest-out)")
     args = ap.parse_args()
     if args.url:
         return playtest_url(args.url, args.out)
-    if args.server:
-        return playtest_server(args.server, args.out)
-    return playtest_dir(args.dir, args.out)
+    return playtest_server(args.server, args.out)
 
 
 if __name__ == "__main__":

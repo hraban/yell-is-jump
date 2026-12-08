@@ -187,13 +187,11 @@ rangeEl.addEventListener("input", () => {
 });
 input.rangeDb = +rangeEl.value;
 
-async function startMic() {
-  if (input.micOK) {
-    audioCtx.resume();
-    return true;
-  }
+// Ask for the microphone as soon as the page loads, so the permission prompt
+// is out of the way before the player starts a run. getUserMedia needs no user
+// gesture; the AudioContext may start suspended until one (startMic resumes it).
+async function openMic() {
   try {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -201,6 +199,7 @@ async function startMic() {
         autoGainControl: false,
       },
     });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const src = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048; // ~43 ms at 48 kHz: room for low voices
@@ -214,6 +213,19 @@ async function startMic() {
     statusEl.textContent = "mic: blocked (hold SPACE)";
     return false;
   }
+}
+statusEl.textContent = "mic: asking…";
+let micPromise = openMic();
+
+// Called from a user gesture: waits for the permission answer, resumes audio.
+async function startMic() {
+  if (!(await micPromise)) {
+    // denied or failed at load: try once more now that there's a gesture
+    micPromise = openMic();
+    if (!(await micPromise)) return false;
+  }
+  await audioCtx.resume();
+  return true;
 }
 function readDb() {
   analyser.getFloatTimeDomainData(abuf);

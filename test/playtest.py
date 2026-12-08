@@ -38,7 +38,10 @@ def playtest_url(url, out):
                     "synth", "1", "sine", "220", "vol", "0.0", ":",
                     "synth", "2", "sine", "440", "vol", "0.3"], check=True)
 
-    state = "({mode, score, level: +level.toFixed(2), h: Math.round(blob.h), hz: Math.round(pitchHz), pitch: +pitch.toFixed(2), v: Math.round(speed()), floor: +noiseFloor.toFixed(1), micOK})"
+    # client.js exposes window.debug = {game, input, speed}
+    state = ("(({game: g, input: i, speed}) => ({mode: g.mode, score: g.score, level: +i.level.toFixed(2),"
+             " h: Math.round(g.blob.h), hz: Math.round(i.pitchHz), pitch: +i.pitch.toFixed(2),"
+             " v: Math.round(speed(i.pitch)), floor: +i.noiseFloor.toFixed(1), micOK: i.micOK}))(window.debug)")
     with sync_playwright() as p:
         b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                                     f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])
@@ -57,7 +60,7 @@ def playtest_url(url, out):
             if s["mode"] == "bonk": break
         time.sleep(1); pg.screenshot(path=f"{out}/04-end.png"); print("end", pg.evaluate(state))
         # jump far ahead to check late-game obstacle look
-        pg.evaluate("reset(); obsCount = 45; nextObsX = BX + 300; setMode('play')")
+        pg.evaluate("(({game: g}) => { g.reset(); g.obsCount = 45; g.nextObsX = g.blobCenter().x + 300; g.setMode('play') })(window.debug)")
         time.sleep(2.5); pg.screenshot(path=f"{out}/05-late.png"); print("late", pg.evaluate(state))
         print("errors:", errs)
         b.close()

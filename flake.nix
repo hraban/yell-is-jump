@@ -1,5 +1,5 @@
 {
-  description = "Yell Is Jump: a microphone-controlled blob platformer (static single page)";
+  description = "Yell Is Jump: a microphone-controlled multiplayer blob platformer";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -28,8 +28,26 @@
             PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
             PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           };
+          # Multiplayer relay + static file server, with web/ embedded.
+          server = pkgs.buildGoModule {
+            pname = "song-jump";
+            version = "0.1.0";
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./go.mod
+                ./go.sum
+                ./main.go
+                ./web
+              ];
+            };
+            vendorHash = "sha256-CBw6J1e0lhj0fPPJt/ORRHQ14ENhgJRXhJxwzhm+zZQ=";
+            meta.mainProgram = "song-jump";
+          };
         in
         {
+          packages.default = server;
+
           # `nix fmt` formats the tree; `nix flake check` verifies formatting.
           treefmt = {
             projectRootFile = "flake.nix";
@@ -39,22 +57,25 @@
             };
             # HTML, CSS and JS under web/.
             programs.prettier.enable = true;
+            programs.gofmt.enable = true;
           };
 
-          # Dev shell: a static file server plus a headless browser for play-testing
+          # Dev shell: Go for the server, plus a headless browser for play-testing
           # (playwright + chromium with a fake microphone fed from a WAV file).
+          # Live dev: go run . --web web
           devShells.default = pkgs.mkShell (
             {
               packages = [
+                pkgs.go
                 python
                 pkgs.sox # generate test audio for the fake microphone
-                pkgs.static-web-server # live dev: static-web-server -p 8000 -d web -e false
               ];
             }
             // playwrightEnv
           );
 
-          # `nix flake check` runs the headless play-test; screenshots end up in $out.
+          # `nix flake check` runs the headless play-test against the server, one
+          # player and two; screenshots end up in $out.
           checks.playtest =
             pkgs.runCommand "song-jump-playtest"
               (
@@ -68,21 +89,13 @@
               )
               ''
                 export HOME=$TMPDIR
-                python3 ${self}/test/playtest.py $out
+                python3 ${self}/test/playtest.py --server ${pkgs.lib.getExe server} $out
               '';
 
-          # `nix run` serves the game on http://localhost:8000
+          # `nix run` serves the game on http://127.0.0.1:8000 (--host, --port).
           apps.default = {
             type = "app";
-            program = pkgs.lib.getExe (
-              pkgs.writeShellApplication {
-                name = "serve";
-                runtimeInputs = [ pkgs.static-web-server ];
-                text = ''
-                  exec static-web-server --root ${self}/web "$@"
-                '';
-              }
-            );
+            program = pkgs.lib.getExe server;
           };
         };
     };

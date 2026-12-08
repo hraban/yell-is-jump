@@ -16,6 +16,7 @@ import {
   strHash,
   parseSeed,
 } from "./game.js";
+import { Net } from "./net.js";
 
 const FONT =
   'ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif';
@@ -179,7 +180,15 @@ const input = {
 let audioCtx = null,
   analyser = null,
   abuf = null;
-let calibSamples = [];
+// Room-noise calibration runs alongside the game, not as part of it: on the
+// first run (during the countdown) and whenever "recalibrate" is pressed.
+let calibSamples = [],
+  calibT = 0, // seconds of listening left; 0: not calibrating
+  calibrated = false;
+function calibrate() {
+  calibSamples = [];
+  calibT = CALIB_TIME;
+}
 const statusEl = document.getElementById("status");
 const rangeEl = document.getElementById("range");
 rangeEl.addEventListener("input", () => {
@@ -282,7 +291,14 @@ function updateInput(dt) {
     rawPitch = -1; // -1: no fresh pitch reading this frame
   if (input.micOK) {
     const db = readDb();
-    if (game.mode === "calib") calibSamples.push(db);
+    if (calibT > 0) {
+      calibSamples.push(db);
+      calibT -= dt;
+      if (calibT <= 0) {
+        calibT = 0;
+        finishCalibration();
+      }
+    }
     raw = Math.min(
       1,
       Math.max(0, (db - (input.noiseFloor + 8)) / input.rangeDb),
@@ -319,6 +335,7 @@ function finishCalibration() {
     -80,
     s.length ? s[Math.floor(s.length * 0.6)] : -60,
   );
+  calibrated = true;
 }
 
 // ---------------------------------------------------------------- draw
@@ -416,10 +433,11 @@ function drawGround() {
   }
 }
 
-function drawBlob() {
-  const blob = game.blob,
-    mode = game.mode;
-  const c = game.blobCenter();
+// b: { x (screen x of the centre), h, vh, sq, mode, mouth }
+function drawBlob(b) {
+  const blob = b,
+    mode = b.mode;
+  const c = { x: b.x, y: GY - b.h - R };
   let sy = 1 + Math.max(-0.15, Math.min(0.2, blob.vh / 1500));
   if (blob.h < 1 && mode === "play") sy *= 1 + Math.sin(now * 14) * 0.05;
   if (mode === "bonk") sy *= 1 - 0.22 * blob.sq;
@@ -481,7 +499,7 @@ function drawBlob() {
   ctx.ellipse(c.x + 14, cy + 2, 3, 2, 0, 0, Math.PI * 2);
   ctx.fill();
   // mouth opens as you yell
-  const m = input.level;
+  const m = b.mouth;
   ctx.fillStyle = COL.ink;
   if (m < 0.06) {
     ctx.strokeStyle = COL.ink;
@@ -496,6 +514,56 @@ function drawBlob() {
     ctx.fill();
   }
 }
+function ownBlob() {
+  return {
+    ...game.blob,
+    x: game.blobCenter().x,
+    mode: game.mode,
+    mouth: input.level,
+  };
+}
+
+// Other players: translucent, trailing a fading smear of where they just were.
+// Off-screen ones get a little arrow at the edge.
+const GHOST_ALPHA = 0.38;
+function drawGhosts() {
+  for (const p of net.activePeers()) {
+    const sx = p.x - game.camX;
+    if (sx < -R || sx > W + R) {
+      const y = Math.max(20, Math.min(GY - 10, GY - p.h - R));
+      const right = sx > W;
+      const ax = right ? W - 12 : 34; // clear of the loudness meter
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = COL.blob;
+      ctx.beginPath();
+      ctx.moveTo(ax + (right ? 8 : -8), y);
+      ctx.lineTo(ax + (right ? -4 : 4), y - 7);
+      ctx.lineTo(ax + (right ? -4 : 4), y + 7);
+      ctx.fill();
+      drawText(`${p.score ?? 0}`, ax + (right ? -16 : 16), y, 13, COL.dim);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    for (let i = p.trail.length - 1; i >= 2; i -= 2) {
+      const t = p.trail[i];
+      ctx.globalAlpha = GHOST_ALPHA * 0.35 * (1 - i / p.trail.length);
+      wobCircle(t.x - game.camX, GY - t.h - R, R * 0.9, 77, COL.blob);
+    }
+    ctx.globalAlpha = GHOST_ALPHA;
+    drawBlob({
+      x: sx,
+      h: p.h,
+      vh: p.vh || 0,
+      sq: p.sq || 0,
+      mode: p.mode,
+      mouth: p.mouth || 0,
+    });
+    if (p.mode === "play" || p.mode === "bonk")
+      drawText(`${p.score ?? 0}`, sx, GY - p.h - 2 * R - 14, 13, COL.dim);
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawStar(x, y, r) {
   ctx.fillStyle = COL.yellow;
   ctx.beginPath();
@@ -580,7 +648,8 @@ function draw() {
   drawBackground();
   for (const o of game.obstacles) drawObstacle(o);
   drawGround();
-  drawBlob();
+  drawGhosts();
+  drawBlob(ownBlob());
   drawMeter();
 
   const { mode, modeT, score, best } = game;
@@ -616,16 +685,25 @@ function draw() {
       20,
       COL.text,
     );
-    drawWords(
-      [
-        ["CLICK", COL.green, false],
-        ["IS", COL.text, "plain"],
-        ["START", COL.green, true],
-      ],
-      W / 2,
-      350,
-      24,
-    );
+    if (net.othersBusy())
+      drawText(
+        "a run is under way: you'll join the next one",
+        W / 2,
+        350,
+        20,
+        COL.green,
+      );
+    else
+      drawWords(
+        [
+          ["CLICK", COL.green, false],
+          ["IS", COL.text, "plain"],
+          ["START", COL.green, true],
+        ],
+        W / 2,
+        350,
+        24,
+      );
     drawText(
       "(it will ask for your microphone. no mic? hold SPACE to rise, RIGHT to speed up)",
       W / 2,
@@ -633,39 +711,9 @@ function draw() {
       15,
       COL.dim,
     );
-  } else if (mode === "calib") {
-    drawWords(
-      [
-        ["YOU", COL.pink, false],
-        ["IS", COL.text, "plain"],
-        ["QUIET", COL.yellow, true],
-      ],
-      W / 2,
-      150,
-      36,
-    );
-    drawText(
-      "shh... listening to the room for a moment",
-      W / 2,
-      220,
-      18,
-      COL.text,
-    );
-    const n = 12,
-      done = Math.min(n, Math.floor((modeT / CALIB_TIME) * n));
-    for (let i = 0; i < n; i++)
-      wobRect(
-        W / 2 - n * 13 + i * 26,
-        250,
-        20,
-        20,
-        900 + i,
-        i < done ? COL.yellow : COL.meterOff,
-        4,
-      );
   } else if (mode === "countdown") {
     drawHud();
-    drawText("get ready...", W / 2, 150, 30, COL.text);
+    if (calibT <= 0) drawText("get ready...", W / 2, 150, 30, COL.text);
     drawText(`${game.countdownLeft()}`, W / 2, 260, 120, COL.yellow);
   } else if (mode === "play") {
     drawHud();
@@ -698,10 +746,13 @@ function draw() {
     if (modeT > 0.8) {
       const a = 0.6 + Math.sin(now * 4) * 0.25;
       ctx.globalAlpha = a;
+      const busy = net.activePeers().filter((p) => p.mode === "play").length;
       drawText(
-        input.micOK
-          ? "yell, click or press SPACE to try again"
-          : "click or press SPACE to try again",
+        busy
+          ? `waiting for ${busy} other player${busy > 1 ? "s" : ""} to bonk...`
+          : input.micOK
+            ? "yell, click or press SPACE to try again"
+            : "click or press SPACE to try again",
         W / 2,
         260,
         18,
@@ -710,23 +761,88 @@ function draw() {
       ctx.globalAlpha = 1;
     }
   }
+  if (calibT > 0) drawCalibration();
+  if (net.online) {
+    const n = net.activePeers().length + 1;
+    drawText(
+      n > 1 ? `${n} players online` : "online: just you",
+      W - 24,
+      80,
+      13,
+      COL.dim,
+      "right",
+    );
+  }
   ctx.restore();
 }
 
+function drawCalibration() {
+  drawWords(
+    [
+      ["YOU", COL.pink, false],
+      ["IS", COL.text, "plain"],
+      ["QUIET", COL.yellow, true],
+    ],
+    W / 2,
+    80,
+    30,
+  );
+  drawText(
+    "shh... listening to the room for a moment",
+    W / 2,
+    126,
+    18,
+    COL.text,
+  );
+  const n = 12,
+    done = Math.min(n, Math.floor((1 - calibT / CALIB_TIME) * n));
+  for (let i = 0; i < n; i++)
+    wobRect(
+      W / 2 - n * 13 + i * 26,
+      146,
+      20,
+      20,
+      900 + i,
+      i < done ? COL.yellow : COL.meterOff,
+      4,
+    );
+}
+
 // ---------------------------------------------------------------- input & loop
-let starting = false;
-async function begin() {
-  if (game.mode !== "title" || starting) return;
-  starting = true;
-  // calibrate first if the mic is available
-  const ok = await startMic();
-  calibSamples = [];
-  game.start(ok);
+// A run starts for everyone at once: whoever starts it asks the server, which
+// tells all players (with a shared level seed) and they all begin the
+// countdown. Offline, it just starts here.
+const net = new Net({ onStart: (seed) => startRun(seed) });
+
+function startRun(seed) {
+  game.start(seed);
+  // Resume audio if we can (someone else may have started this run, so
+  // there's no click of ours behind it), and calibrate during the countdown.
+  // (Without a click of ours the browser may hold the audio back until one;
+  // calibrating then, mid-run, would mistake the player for the room.)
+  startMic().then((ok) => {
+    if (ok && !calibrated && calibT <= 0 && game.mode === "countdown")
+      calibrate();
+  });
+}
+
+let lastRequest = -1;
+function requestStart() {
+  // Don't pull a run out from under someone still playing; and one request
+  // per second is plenty while the server's answer is on its way.
+  if (net.othersBusy() || now - lastRequest < 1) return;
+  lastRequest = now;
+  if (!net.requestStart(game.fixedSeed)) startRun(null);
+}
+
+// Our input wants a new run: from the title screen, or after a bonk.
+function wantStart() {
+  if (game.mode === "title" || game.canRetry()) requestStart();
 }
 
 cv.addEventListener("pointerdown", () => {
-  if (game.mode === "title") begin();
-  else if (game.mode === "bonk") game.retry();
+  startMic(); // a click is the gesture the browser wants before audio runs
+  wantStart();
 });
 addEventListener("keydown", (e) => {
   if (e.code === "ArrowRight") {
@@ -738,10 +854,11 @@ addEventListener("keydown", (e) => {
   e.preventDefault();
   if (e.repeat) return;
   input.spaceHeld = true;
-  if (game.mode === "title") begin();
-  else if (game.mode === "bonk") {
-    game.retry();
-    input.spaceHeld = false;
+  if (game.mode === "title" || game.mode === "bonk") {
+    // after a bonk, this press is "try again", not "rise"
+    if (game.mode === "bonk") input.spaceHeld = false;
+    startMic();
+    wantStart();
   }
 });
 addEventListener("keyup", (e) => {
@@ -750,10 +867,7 @@ addEventListener("keyup", (e) => {
 });
 document.getElementById("recal").addEventListener("click", async (e) => {
   e.currentTarget.blur();
-  if (await startMic()) {
-    calibSamples = [];
-    game.start(true);
-  }
+  if (await startMic()) calibrate();
 });
 
 let last = performance.now();
@@ -764,13 +878,25 @@ function frame(t) {
   wf = Math.floor(now * 4.5) % 3;
 
   updateInput(dt);
-  const wasCalib = game.mode === "calib";
   game.update(dt, {
     level: input.level,
     voice: input.micLevel,
     pitch: input.pitch,
   });
-  if (wasCalib && game.mode !== "calib") finishCalibration();
+  if (game.retryRequested) {
+    game.retryRequested = false;
+    wantStart();
+  }
+  const blob = game.blob;
+  net.update(dt, {
+    mode: game.mode,
+    x: Math.round(game.blobCenter().x + game.camX),
+    h: Math.round(blob.h),
+    vh: Math.round(blob.vh),
+    sq: +blob.sq.toFixed(2),
+    mouth: +input.level.toFixed(2),
+    score: game.score,
+  });
   if (game.best !== savedBest) {
     savedBest = game.best;
     localStorage.setItem(BEST_KEY, savedBest);
@@ -782,4 +908,4 @@ function frame(t) {
 requestAnimationFrame(frame);
 
 // Handles for play-testing and poking around from the dev console.
-window.debug = { game, input, speed };
+window.debug = { game, input, speed, net };

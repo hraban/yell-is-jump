@@ -35,7 +35,8 @@ export function speed(pitch) {
 // ---------------------------------------------------------------- level rng
 // Obstacles come from a seeded PRNG (mulberry32) so a course can be replayed.
 // A fixed seed gives every run and retry the same course; without one, each
-// run picks a fresh random seed (stored in `levelSeed`).
+// run picks a fresh random seed (stored in `levelSeed`), unless the host hands
+// one to `start` (multiplayer: everyone in a run shares the server's seed).
 export function mulberry32(a) {
   return function () {
     a = (a + 0x6d2b79f5) | 0;
@@ -69,16 +70,17 @@ export class Game {
   constructor({ seed = null, best = 0 } = {}) {
     this.fixedSeed = seed;
     this.best = best;
-    this.mode = "title"; // title | calib | countdown | play | bonk
+    this.mode = "title"; // title | countdown | play | bonk
     this.modeT = 0;
     this.t = 0; // total elapsed game time
     this.quietSinceBonk = false;
     this.yellHold = 0;
+    this.retryRequested = false; // set by yelling after a bonk; the host acts on it
     this.reset();
   }
 
-  reset() {
-    this.levelSeed = this.fixedSeed ?? (Math.random() * 4294967296) | 0;
+  reset(seed = null) {
+    this.levelSeed = seed ?? this.fixedSeed ?? (Math.random() * 4294967296) | 0;
     this.levelRnd = mulberry32(this.levelSeed);
     this.camX = 0;
     this.score = 0;
@@ -95,11 +97,12 @@ export class Game {
     this.modeT = 0;
   }
 
-  // Fresh run, optionally preceded by a room-noise calibration phase, and
-  // always by a countdown.
-  start(calibrate) {
-    this.reset();
-    this.setMode(calibrate ? "calib" : "countdown");
+  // Fresh run on the course `seed` (null: the fixed seed, or a random one),
+  // after a countdown.
+  start(seed = null) {
+    this.reset(seed);
+    this.retryRequested = false;
+    this.setMode("countdown");
   }
 
   // Whole seconds left on the countdown (5, 4, ... 1), or 0 outside it.
@@ -109,12 +112,10 @@ export class Game {
       : 0;
   }
 
-  // Restart after a bonk. Returns whether the retry was accepted.
-  retry() {
-    if (this.mode !== "bonk" || this.modeT < RETRY_DELAY) return false;
-    this.reset();
-    this.setMode("countdown");
-    return true;
+  // Whether a bonked blob has lain still long enough to try again. Starting
+  // the next run is up to the host (in multiplayer it starts everyone's).
+  canRetry() {
+    return this.mode === "bonk" && this.modeT >= RETRY_DELAY;
   }
 
   genObstacle() {
@@ -169,11 +170,6 @@ export class Game {
     this.bannerT = Math.max(0, this.bannerT - dt);
     const blob = this.blob;
 
-    if (this.mode === "calib") {
-      blob.h = 0;
-      if (this.modeT > CALIB_TIME) this.setMode("countdown");
-      return;
-    }
     if (this.mode === "countdown") {
       blob.h = 0;
       blob.vh = 0;
@@ -206,7 +202,7 @@ export class Game {
         if (voice < 0.15) this.quietSinceBonk = true;
         if (this.quietSinceBonk && voice > 0.5) this.yellHold += dt;
         else this.yellHold = 0;
-        if (this.yellHold > 0.3) this.retry();
+        if (this.yellHold > 0.3) this.retryRequested = true;
       }
       return;
     }

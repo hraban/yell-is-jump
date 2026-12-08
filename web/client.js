@@ -599,6 +599,18 @@ function drawBlob(b) {
   }
 }
 
+// A player's name floating just above their blob, in their own colour but
+// faint, so it tags the blob without competing with the course.
+const NAME_SIZE = 11,
+  NAME_GAP = 14; // from the top of the blob to the name's centre line
+function drawName(name, x, h, color, alpha) {
+  if (!name) return;
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = alpha;
+  drawText(name, x, GY - h - 2 * R - NAME_GAP, NAME_SIZE, color || COL.blob);
+  ctx.globalAlpha = a;
+}
+
 function ownBlob() {
   return {
     ...game.blob,
@@ -651,8 +663,10 @@ function drawGhosts() {
       mouth: p.mouth || 0,
       color: p.color,
     });
+    const scoreGap = p.name ? NAME_GAP + 14 : 14;
     if (p.mode === "play" || p.mode === "bonk")
-      drawText(`${p.score ?? 0}`, sx, GY - p.h - 2 * R - 14, 13, COL.dim);
+      drawText(`${p.score ?? 0}`, sx, GY - p.h - 2 * R - scoreGap, 13, COL.dim);
+    drawName(p.name, sx, p.h, p.color, 0.5);
     ctx.globalAlpha = 1;
   }
 }
@@ -762,7 +776,9 @@ function draw() {
   for (const o of game.obstacles) drawObstacle(o);
   drawGround();
   drawGhosts();
-  drawBlob(ownBlob());
+  const own = ownBlob();
+  drawBlob(own);
+  drawName(player.name, own.x, own.h, player.color, 0.55);
   drawMeter();
 
   const { mode, modeT, score, best } = game;

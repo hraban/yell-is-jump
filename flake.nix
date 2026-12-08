@@ -26,11 +26,15 @@
       apps = forAll (pkgs: {
         default = {
           type = "app";
-          program = toString (pkgs.writeShellScript "serve" ''
-            echo "Yell Is Jump on http://localhost:8000"
-            exec ${pkgs.static-web-server}/bin/static-web-server \
-              --host 127.0.0.1 --port 8000 --root ${self}
-          '');
+          program = pkgs.lib.getExe (pkgs.writeShellApplication {
+            name = "serve";
+            runtimeInputs = [ pkgs.static-web-server ];
+            text = ''
+              echo "Yell Is Jump on http://localhost:8000"
+              exec static-web-server \
+                --host 127.0.0.1 --port 8000 --root ${self}
+            '';
+          });
         };
       });
     };

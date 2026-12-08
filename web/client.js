@@ -19,6 +19,7 @@ import {
   parseSeed,
 } from "./game.js";
 import { Net } from "./net.js";
+import { Voice, hearGain, muLawEncode } from "./voice.js";
 
 const FONT =
   'ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif';
@@ -240,13 +241,17 @@ const input = {
   kbPitch: PITCH_REST,
   pitch: PITCH_REST,
   pitchHz: 0, // last raw detected frequency, for debugging / the HUD
+  talkHold: 0, // s left of sending our voice: kept topped up while we're audible
   spaceHeld: false,
   rightHeld: false,
   leftHeld: false,
 };
 
-let audioCtx = null,
-  analyser = null,
+// One audio context for everything: mic analysis, and voice chat both ways.
+// It starts suspended until a user gesture (startMic resumes it).
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const voice = new Voice(audioCtx);
+let analyser = null,
   abuf = null;
 
 // Room-noise calibration runs alongside the game, not as part of it: on the
@@ -282,11 +287,11 @@ async function openMic() {
         autoGainControl: false,
       },
     });
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const src = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048; // ~43 ms at 48 kHz: room for low voices
     src.connect(analyser);
+    voice.attachMic(src, sendVoiceFrame);
     abuf = new Float32Array(analyser.fftSize);
     input.micOK = true;
     statusEl.textContent = "mic: on";
@@ -300,8 +305,10 @@ async function openMic() {
 statusEl.textContent = "mic: asking…";
 let micPromise = openMic();
 
-// Called from a user gesture: waits for the permission answer, resumes audio.
+// Called from a user gesture: resumes audio (others' voices play even without
+// a mic of our own) and waits for the permission answer.
 async function startMic() {
+  audioCtx.resume();
   if (!(await micPromise)) {
     // denied or failed at load: try once more now that there's a gesture
     micPromise = openMic();
@@ -309,6 +316,29 @@ async function startMic() {
   }
   await audioCtx.resume();
   return true;
+}
+
+// A 20 ms frame off the mic: sent on only while we're making some noise (a
+// few dB over the room, with a short hold so words don't get clipped), and
+// only while the game is running (rAF stops in a hidden tab).
+const TALK_DB = 6,
+  TALK_HOLD = 0.3;
+function sendVoiceFrame(f32) {
+  if (input.talkHold > 0 && performance.now() / 1000 - now < 0.25)
+    net.sendVoice(muLawEncode(f32));
+}
+
+// Each frame: how loud everyone else is, from how far their blob is from ours.
+// (In follow mode our ears stay with our own blob.)
+let voiceGains = [];
+function updateVoice() {
+  const x = game.blobCenter().x + game.camX,
+    h = game.blob.h;
+  voiceGains = net
+    .activePeers()
+    .map((p) => [p.id, hearGain(Math.hypot(p.x - x, p.h - h))])
+    .filter(([, g]) => g > 0);
+  voice.setGains(voiceGains);
 }
 
 function readDb() {
@@ -367,6 +397,8 @@ function updateInput(dt) {
     rawPitch = -1; // -1: no fresh pitch reading this frame
   if (input.micOK) {
     const db = readDb();
+    if (db > input.noiseFloor + TALK_DB) input.talkHold = TALK_HOLD;
+    else input.talkHold = Math.max(0, input.talkHold - dt);
     if (calibT > 0) {
       calibSamples.push(db);
       calibT -= dt;
@@ -1008,7 +1040,11 @@ function drawCalibration() {
 // A run starts for everyone at once: whoever starts it asks the server, which
 // tells all players (with a shared level seed) and they all begin the
 // countdown. Offline, it just starts here.
-const net = new Net({ onStart: (seed) => startRun(seed) });
+const net = new Net({
+  onStart: (seed) => startRun(seed),
+  onVoice: (id, bytes) => voice.receive(id, bytes),
+  onLeave: (id) => voice.leave(id),
+});
 
 function startRun(seed) {
   game.start(seed);
@@ -1107,6 +1143,7 @@ function frame(t) {
     localStorage.setItem(BEST_KEY, savedBest);
   }
 
+  updateVoice();
   updateView(dt);
   draw();
   requestAnimationFrame(frame);
@@ -1120,4 +1157,6 @@ window.debug = {
   speed,
   net,
   view: () => ({ viewX, following, watched: watched?.id ?? null }),
+  voice,
+  voiceGains: () => voiceGains,
 };

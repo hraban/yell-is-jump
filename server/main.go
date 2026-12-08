@@ -12,15 +12,29 @@
 //	client -> server  {"type":"state",...}           relayed to everyone else, with "id"
 //	client -> server  {"type":"start","seed":S?}     relayed to everyone incl. sender, with "id" and "seed"
 //	server -> client  {"type":"leave","id":N}        a player disconnected
+//
+// Voice (binary frames):
+//
+//	client -> server  <μ-law samples>                one 20 ms frame of mic audio, 16 kHz mono
+//	server -> client  <id: uint32 BE><μ-law samples> the same, from player id
+//
+// Voice is the third exception: it only goes to players within earshot. The
+// server keeps each player's last reported blob position (x, h of "state")
+// and skips anyone further than hearRange from the speaker. Clients do the
+// actual distance fade (inverse square, silent at about a quarter screen);
+// hearRange is that cutoff plus slack for positions that are a frame or two
+// old.
 package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
 	"io/fs"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -39,11 +53,21 @@ const (
 	sendQueue  = 256              // per-client outgoing buffer; overflowing it drops the client
 	writeWait  = 5 * time.Second  // per-frame write deadline
 	pingEvery  = 25 * time.Second // keeps idle proxies from cutting the connection
+	hearRange  = 320              // px; see the voice notes at the top (the clients' cutoff is 240)
 )
+
+// frame is one outgoing websocket message.
+type frame struct {
+	binary bool
+	data   []byte
+}
 
 type client struct {
 	id   int
-	send chan []byte
+	send chan frame
+	// Last reported blob position (world px), guarded by the hub's mu.
+	x, h   float64
+	hasPos bool
 }
 
 type hub struct {
@@ -56,7 +80,7 @@ func (h *hub) join() *client {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.nextID++
-	c := &client{id: h.nextID, send: make(chan []byte, sendQueue)}
+	c := &client{id: h.nextID, send: make(chan frame, sendQueue)}
 	h.clients[c.id] = c
 	return c
 }
@@ -82,7 +106,7 @@ func (h *hub) broadcast(msg []byte, except int) {
 			continue
 		}
 		select {
-		case c.send <- msg:
+		case c.send <- frame{data: msg}:
 		default:
 			slow = append(slow, c)
 		}
@@ -102,6 +126,45 @@ func mustJSON(v any) []byte {
 	return b
 }
 
+// relayVoice passes a frame of c's voice to every other player within
+// hearRange of c. Voice is expendable: a client whose queue is half full just
+// misses the frame, keeping room for game messages, rather than being dropped.
+func (h *hub) relayVoice(c *client, audio []byte) {
+	msg := make([]byte, 4+len(audio))
+	binary.BigEndian.PutUint32(msg, uint32(c.id))
+	copy(msg[4:], audio)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !c.hasPos {
+		return
+	}
+	for id, o := range h.clients {
+		if id == c.id || !o.hasPos || math.Hypot(o.x-c.x, o.h-c.h) > hearRange {
+			continue
+		}
+		if len(o.send) > sendQueue/2 {
+			continue
+		}
+		select {
+		case o.send <- frame{binary: true, data: msg}:
+		default:
+		}
+	}
+}
+
+// setPos records c's blob position from a "state" message.
+func (h *hub) setPos(c *client, msg map[string]json.RawMessage) {
+	var x, y *float64
+	_ = json.Unmarshal(msg["x"], &x)
+	_ = json.Unmarshal(msg["h"], &y)
+	if x == nil || y == nil {
+		return
+	}
+	h.mu.Lock()
+	c.x, c.h, c.hasPos = *x, *y, true
+	h.mu.Unlock()
+}
+
 // handle processes one incoming message from c.
 func (h *hub) handle(c *client, data []byte) {
 	var msg map[string]json.RawMessage
@@ -113,6 +176,7 @@ func (h *hub) handle(c *client, data []byte) {
 	msg["id"] = mustJSON(c.id)
 	switch typ {
 	case "state":
+		h.setPos(c, msg)
 		h.broadcast(mustJSON(msg), c.id)
 	case "start":
 		var seed *int32
@@ -149,15 +213,18 @@ func (h *hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	go writer(ctx, cancel, conn, c)
-	c.send <- mustJSON(map[string]any{"type": "welcome", "id": c.id})
+	c.send <- frame{data: mustJSON(map[string]any{"type": "welcome", "id": c.id})}
 
 	for {
 		typ, data, err := conn.Read(ctx)
 		if err != nil {
 			return
 		}
-		if typ == websocket.MessageText {
+		switch typ {
+		case websocket.MessageText:
 			h.handle(c, data)
+		case websocket.MessageBinary:
+			h.relayVoice(c, data)
 		}
 	}
 }
@@ -174,8 +241,12 @@ func writer(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn
 			if !ok {
 				return
 			}
+			typ := websocket.MessageText
+			if msg.binary {
+				typ = websocket.MessageBinary
+			}
 			wctx, wcancel := context.WithTimeout(ctx, writeWait)
-			err := conn.Write(wctx, websocket.MessageText, msg)
+			err := conn.Write(wctx, typ, msg.data)
 			wcancel()
 			if err != nil {
 				return

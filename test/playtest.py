@@ -52,8 +52,8 @@ def playtest_server(binary, out):
 
 
 def multiplayer_test(url, out):
-    """Two players: one starts, both count down on the same course, and each
-    sees the other's ghost."""
+    """Two players: one starts, both count down on the same course, each sees
+    the other's ghost, and they hear each other only while close."""
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
     wav = make_wav(out)
@@ -84,6 +84,14 @@ def multiplayer_test(url, out):
         cd = [pg.evaluate("window.debug.game.modeT") for pg in pages]
         check(abs(cd[0] - cd[1]) < 0.3, f"countdowns in step: {cd}")
         c.screenshot(path=f"{out}/01-countdown.png")
+        # Voice: A talks (gate forced open) while both sit at the start line.
+        a.evaluate("window.debug.input.talkHold = 1e9")
+        time.sleep(0.6)
+        got = c.evaluate("window.debug.net.voiceRecv")
+        gains = c.evaluate("window.debug.voiceGains()")
+        check(got > 10, f"B receives A's voice up close: {got} frames")
+        check(gains == [[ids[0], 1]], f"B hears A at full volume up close: {gains}")
+        check(c.evaluate("window.debug.voice.out !== null"), "B's voice mixer is running")
         for pg in pages:
             pg.wait_for_function("window.debug.game.mode === 'play'", timeout=8000)
         # Player A holds SPACE to float; player B watches A's ghost rise.
@@ -109,6 +117,17 @@ def multiplayer_test(url, out):
         v = c.evaluate("window.debug.view()")
         own = c.evaluate("window.debug.game.camX")
         check(not v["following"] and abs(v["viewX"] - own) < 1, f"B back on its own blob: {v}")
+        # A is running away from bonked B: once out of earshot the server stops
+        # passing A's voice on (A sends below the full 50/s here: with B in
+        # front, A's frames get throttled), and B's mixer has A at zero.
+        dist = "Math.abs(window.debug.net.activePeers()[0].x - window.debug.game.blobCenter().x - window.debug.game.camX)"
+        c.wait_for_function(f"{dist} > 400", timeout=10000)
+        time.sleep(0.2)  # frames already on their way
+        got, sent = c.evaluate("window.debug.net.voiceRecv"), a.evaluate("window.debug.net.voiceSent")
+        time.sleep(1)
+        got2, sent2 = c.evaluate("window.debug.net.voiceRecv"), a.evaluate("window.debug.net.voiceSent")
+        check(sent2 - sent > 5 and got2 == got, f"B stops receiving A from afar: A sent {sent2 - sent}, B got {got2 - got}")
+        check(c.evaluate("window.debug.voiceGains()") == [], "B hears nobody from afar")
         print("errors:", errs)
         b.close()
     return 1 if errs or fails else 0

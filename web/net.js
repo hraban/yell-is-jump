@@ -5,11 +5,18 @@
 const SEND_EVERY = 0.05; // s between our state updates (20 Hz)
 const STALE_AFTER = 3; // s without an update before a peer counts as gone (e.g. a hidden tab)
 const RETRY_EVERY = 3; // s between reconnect attempts
+const VOICE_BACKLOG = 16384; // bytes unsent before we skip voice frames (~1 s)
 
 export class Net {
   // onStart(seed, fromId): a run starts for everyone, us included.
-  constructor({ onStart }) {
+  // onVoice(id, bytes): a frame of a nearby player's voice (see voice.js).
+  // onLeave(id): a player is gone.
+  constructor({ onStart, onVoice, onLeave }) {
     this.onStart = onStart;
+    this.onVoice = onVoice;
+    this.onLeave = onLeave;
+    this.voiceSent = 0; // frame counts, for debugging and the play-test
+    this.voiceRecv = 0;
     this.ws = null;
     this.id = null;
     this.online = false;
@@ -22,7 +29,16 @@ export class Net {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${location.host}/ws`);
     this.ws = ws;
+    ws.binaryType = "arraybuffer";
     ws.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        // voice: sender id (uint32, big-endian), then μ-law samples
+        if (e.data.byteLength <= 4) return;
+        this.voiceRecv++;
+        const id = new DataView(e.data).getUint32(0);
+        this.onVoice(id, new Uint8Array(e.data, 4));
+        return;
+      }
       let m;
       try {
         m = JSON.parse(e.data);
@@ -33,12 +49,15 @@ export class Net {
         this.id = m.id;
         this.online = true;
       } else if (m.type === "state") this.onState(m);
-      else if (m.type === "leave") this.peers.delete(m.id);
-      else if (m.type === "start") this.onStart(m.seed, m.id);
+      else if (m.type === "leave") {
+        this.peers.delete(m.id);
+        this.onLeave(m.id);
+      } else if (m.type === "start") this.onStart(m.seed, m.id);
     };
     ws.onclose = () => {
       this.online = false;
       this.ws = null;
+      for (const id of this.peers.keys()) this.onLeave(id);
       this.peers.clear();
       setTimeout(() => this.connect(), RETRY_EVERY * 1000);
     };
@@ -79,6 +98,15 @@ export class Net {
 
   send(obj) {
     if (this.ws && this.online) this.ws.send(JSON.stringify(obj));
+  }
+
+  // A frame of our voice. Skipped rather than queued when the connection is
+  // backed up: late voice is no use.
+  sendVoice(bytes) {
+    if (!this.ws || !this.online || this.ws.bufferedAmount > VOICE_BACKLOG)
+      return;
+    this.ws.send(bytes);
+    this.voiceSent++;
   }
 
   // Ask the server to start a run for everyone (dropped while offline).

@@ -639,6 +639,20 @@ function drawGhosts() {
       ctx.lineTo(ax + (right ? -4 : 4), y + 7);
       ctx.fill();
       drawText(`${p.score ?? 0}`, ax + (right ? -16 : 16), y, 13, COL.dim);
+      // name hugs the screen edge (so it never runs off it), above the arrow
+      // unless that would hit the top of the screen
+      if (p.name) {
+        ctx.globalAlpha = 0.5;
+        const ny = y - 14 > 26 ? y - 14 : y + 14;
+        drawText(
+          p.name,
+          ax + (right ? 8 : -8),
+          ny,
+          NAME_SIZE,
+          p.color || COL.blob,
+          right ? "right" : "left",
+        );
+      }
       ctx.globalAlpha = 1;
       continue;
     }

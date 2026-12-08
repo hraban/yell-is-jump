@@ -59,3 +59,23 @@ canvas {
   color: #8c8aa8;
   font-weight: 600;
 }
+#follow {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  font:
+    700 20px ui-rounded,
+    "Arial Rounded MT Bold",
+    "Comic Sans MS",
+    system-ui,
+    sans-serif;
+  background: #8fc46a;
+  color: #14141c;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 20px;
+  cursor: pointer;
+  user-select: none;
+}
+#follow[hidden] {
+  display: none;
+}

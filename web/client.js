@@ -10,6 +10,7 @@ import {
   ROWS,
   R,
   HMAX,
+  BX,
   CALIB_TIME,
   hzToPitch,
   PITCH_REST,
@@ -422,6 +423,53 @@ function finishCalibration() {
   calibrated = true;
 }
 
+// ---------------------------------------------------------------- view
+// What the screen shows: normally our own run (viewX is game.camX), but once
+// bonked a player can switch on follow mode and watch the current leader.
+let viewX = 0,
+  following = false, // follow mode switched on (only kept while bonked)
+  watched = null, // the peer the view is on, or null for our own run
+  viewKey = null, // whose view viewX tracks: a peer id, or "self"
+  viewOff = 0; // eases the view across when it switches to someone else
+
+// The leader: of the players still running, the highest score (then the
+// furthest along).
+function leader() {
+  let best = null;
+  for (const p of net.activePeers())
+    if (
+      p.mode === "play" &&
+      (!best ||
+        (p.score ?? 0) > (best.score ?? 0) ||
+        ((p.score ?? 0) === (best.score ?? 0) && p.x > best.x))
+    )
+      best = p;
+  return best;
+}
+
+function updateView(dt) {
+  if (game.mode !== "bonk") following = false;
+  watched = following ? leader() : null;
+  const target = watched ? watched.x - BX : game.camX,
+    key = watched ? watched.id : "self";
+  if (key !== viewKey) {
+    viewOff = viewX - target;
+    viewKey = key;
+  } else viewOff *= Math.exp(-dt * 6);
+  if (Math.abs(viewOff) < 0.5) viewOff = 0;
+  viewX = target + viewOff;
+  // the course round the leader may not exist here yet: we share their seed
+  if (watched) game.extendCourse(viewX + W + 200);
+  followBtn.hidden = !(game.mode === "bonk" && (following || leader()));
+  followBtn.textContent = following ? "back to my blob" : "follow mode";
+  // over the canvas at world (W/2, y): under the bonk text, or while watching
+  // up top, out of the leader's way
+  const dpr = window.devicePixelRatio || 1,
+    y = watched ? 140 : 310;
+  followBtn.style.left = `${(offX + (W / 2) * scale) / dpr}px`;
+  followBtn.style.top = `${(offY + y * scale) / dpr}px`;
+}
+
 // ---------------------------------------------------------------- draw
 function drawBackground() {
   ctx.fillStyle = COL.bg;
@@ -430,7 +478,7 @@ function drawBackground() {
   ctx.strokeStyle = COL.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let x = -(game.camX % T); x < W; x += T) {
+  for (let x = -(viewX % T); x < W; x += T) {
     ctx.moveTo(x + 0.5, 0);
     ctx.lineTo(x + 0.5, GY);
   }
@@ -440,7 +488,7 @@ function drawBackground() {
   }
   ctx.stroke();
   // slow parallax clouds
-  const px = game.camX * 0.25 + now * 6,
+  const px = viewX * 0.25 + now * 6,
     slot = 320;
   for (
     let k = Math.floor(px / slot) - 1;
@@ -457,7 +505,7 @@ function drawBackground() {
 }
 
 function drawObstacle(o) {
-  const sx = o.x - game.camX;
+  const sx = o.x - viewX;
   if (sx > W + 10 || sx + o.w * T < -10) return;
   for (let col = 0; col < o.w; col++) {
     const x = sx + col * T;
@@ -507,9 +555,9 @@ function drawTuft(x, y, seed) {
 }
 
 function drawGround() {
-  const start = Math.floor(game.camX / T);
+  const start = Math.floor(viewX / T);
   for (let i = start - 1; i < start + W / T + 2; i++) {
-    const x = i * T - game.camX;
+    const x = i * T - viewX;
     wobRect(x + 1, GY + 1, T - 2, T - 2, i * 3, COL.groundTop);
     for (let r = 1; r < 3; r++)
       wobRect(x + 1, GY + r * T + 1, T - 2, T - 2, i * 3 + r, COL.ground);
@@ -614,7 +662,7 @@ function drawName(name, x, h, color, alpha) {
 function ownBlob() {
   return {
     ...game.blob,
-    x: game.blobCenter().x,
+    x: game.blobCenter().x + game.camX - viewX,
     mode: game.mode,
     mouth: input.level,
     color: player.color,
@@ -626,7 +674,7 @@ function ownBlob() {
 const GHOST_ALPHA = 0.38;
 function drawGhosts() {
   for (const p of net.activePeers()) {
-    const sx = p.x - game.camX;
+    const sx = p.x - viewX;
     if (sx < -R || sx > W + R) {
       const y = Math.max(20, Math.min(GY - 10, GY - p.h - R));
       const right = sx > W;
@@ -659,15 +707,9 @@ function drawGhosts() {
     for (let i = p.trail.length - 1; i >= 2; i -= 2) {
       const t = p.trail[i];
       ctx.globalAlpha = GHOST_ALPHA * 0.35 * (1 - i / p.trail.length);
-      wobCircle(
-        t.x - game.camX,
-        GY - t.h - R,
-        R * 0.9,
-        77,
-        p.color || COL.blob,
-      );
+      wobCircle(t.x - viewX, GY - t.h - R, R * 0.9, 77, p.color || COL.blob);
     }
-    ctx.globalAlpha = GHOST_ALPHA;
+    ctx.globalAlpha = p === watched ? 0.85 : GHOST_ALPHA;
     drawBlob({
       x: sx,
       h: p.h,
@@ -865,6 +907,15 @@ function draw() {
       drawText("get loud!", W / 2, 130, 26, COL.yellow);
       ctx.globalAlpha = 1;
     }
+  } else if (mode === "bonk" && watched) {
+    drawHud();
+    drawText(
+      `watching ${watched.name || "the leader"}: ${watched.score ?? 0}`,
+      W / 2,
+      100,
+      22,
+      watched.color || COL.text,
+    );
   } else if (mode === "bonk") {
     drawHud();
     drawWords(
@@ -1012,6 +1063,11 @@ addEventListener("keyup", (e) => {
   if (e.code === "ArrowRight") input.rightHeld = false;
   if (e.code === "ArrowLeft") input.leftHeld = false;
 });
+const followBtn = document.getElementById("follow");
+followBtn.addEventListener("click", (e) => {
+  e.currentTarget.blur();
+  following = !following;
+});
 document.getElementById("recal").addEventListener("click", async (e) => {
   e.currentTarget.blur();
   if (await startMic()) calibrate();
@@ -1051,10 +1107,17 @@ function frame(t) {
     localStorage.setItem(BEST_KEY, savedBest);
   }
 
+  updateView(dt);
   draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Handles for play-testing and poking around from the dev console.
-window.debug = { game, input, speed, net };
+window.debug = {
+  game,
+  input,
+  speed,
+  net,
+  view: () => ({ viewX, following, watched: watched?.id ?? null }),
+};

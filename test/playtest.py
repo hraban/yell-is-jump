@@ -93,6 +93,22 @@ def multiplayer_test(url, out):
         check(c.evaluate("window.debug.net.othersBusy()"), "B knows a run is under way")
         c.screenshot(path=f"{out}/02-ghost.png")
         a.keyboard.up("Space")
+        # Follow mode: A runs on (its course cleared, so it can't bonk), B
+        # bonks, then follows A from its bonk screen.
+        a.evaluate("(({game: g}) => { g.obstacles = []; g.nextObsX = 1e12 })(window.debug)")
+        c.evaluate("window.debug.game.setMode('bonk')")
+        c.wait_for_selector("#follow:visible", timeout=2000)
+        c.screenshot(path=f"{out}/03-bonk-follow-button.png")
+        c.click("#follow"); time.sleep(1.5)
+        v = c.evaluate("window.debug.view()")
+        lead = c.evaluate("window.debug.net.activePeers()[0].x")
+        check(v["following"] and v["watched"] == ids[0], f"B follows A: {v}")
+        check(abs(v["viewX"] + 230 - lead) < 40, f"B's view is on A: view {v['viewX']:.0f}, A at {lead:.0f}")
+        c.screenshot(path=f"{out}/04-following.png")
+        c.click("#follow"); time.sleep(1)
+        v = c.evaluate("window.debug.view()")
+        own = c.evaluate("window.debug.game.camX")
+        check(not v["following"] and abs(v["viewX"] - own) < 1, f"B back on its own blob: {v}")
         print("errors:", errs)
         b.close()
     return 1 if errs or fails else 0

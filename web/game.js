@@ -145,6 +145,12 @@ export class Game {
     this.nextObsX += o.w * T + T * (11 + rnd() * 5);
   }
 
+  // Generate the course out to world x `x`. Besides the run itself, the host
+  // uses this to show the course around another player further along.
+  extendCourse(x) {
+    while (this.nextObsX < x) this.genObstacle();
+  }
+
   // Solid rectangles of an obstacle, in screen coordinates.
   rectsOf(o) {
     const sx = o.x - this.camX,
@@ -211,7 +217,7 @@ export class Game {
 
     // ---- play
     this.camX += speed(pitch) * dt;
-    while (this.nextObsX < this.camX + W + 200) this.genObstacle();
+    this.extendCourse(this.camX + W + 200);
     this.obstacles = this.obstacles.filter(
       (o) => o.x + o.w * T > this.camX - 50,
     );

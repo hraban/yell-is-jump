@@ -607,24 +607,44 @@ function drawMeter() {
   }
 }
 
-// horizontal pitch / speed meter along the top
+// horizontal pitch / speed meter along the top, centred on the base speed
+// (PITCH_REST): singing above it lights blocks rightward (faster), below it
+// leftward (slower). Silence settles back to the middle with nothing lit.
 function drawPitchMeter() {
-  const n = 12,
-    x0 = 40,
+  const half = 6,
+    cx = 40 + half * 16 + 4, // centre line between the two halves
     y = 14,
-    lit = Math.round(input.pitch * n);
-  for (let i = 0; i < n; i++)
+    d = input.pitch - PITCH_REST,
+    span = d >= 0 ? 1 - PITCH_REST : PITCH_REST,
+    lit = span > 0 ? Math.round((Math.abs(d) / span) * half) : 0;
+  for (let i = 0; i < half; i++) {
+    const on = i < lit;
+    // right half: speed-up, outward from the centre
     wobRect(
-      x0 + i * 16,
+      cx + 4 + i * 16,
       y,
       12,
       12,
       700 + i,
-      i < lit || i === 0 ? (i >= 9 ? COL.pink : COL.green) : COL.meterOff,
+      on && d > 0 ? (i >= half - 2 ? COL.pink : COL.green) : COL.meterOff,
       3,
       1.4,
     );
-  drawText("pitch is speed", x0, y + 26, 13, COL.dim, "left");
+    // left half: slow-down, outward from the centre
+    wobRect(
+      cx - 16 - i * 16,
+      y,
+      12,
+      12,
+      720 + i,
+      on && d < 0 ? (i >= half - 2 ? COL.gate : COL.gateEdge) : COL.meterOff,
+      3,
+      1.4,
+    );
+  }
+  ctx.fillStyle = COL.dim;
+  ctx.fillRect(cx - 1, y - 3, 2, 18);
+  drawText("pitch is speed", 40, y + 26, 13, COL.dim, "left");
 }
 
 function drawHud() {

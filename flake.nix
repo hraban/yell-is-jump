@@ -37,10 +37,12 @@
               fileset = pkgs.lib.fileset.unions [
                 ./go.mod
                 ./go.sum
-                ./main.go
+                ./server
                 ./web
               ];
             };
+            subPackages = [ "server" ];
+            postInstall = "mv $out/bin/server $out/bin/song-jump";
             vendorHash = "sha256-CBw6J1e0lhj0fPPJt/ORRHQ14ENhgJRXhJxwzhm+zZQ=";
             meta.mainProgram = "song-jump";
           };
@@ -62,7 +64,7 @@
 
           # Dev shell: Go for the server, plus a headless browser for play-testing
           # (playwright + chromium with a fake microphone fed from a WAV file).
-          # Live dev: go run . --web web
+          # Live dev: go run ./server --web web
           devShells.default = pkgs.mkShell (
             {
               packages = [

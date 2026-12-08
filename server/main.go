@@ -16,7 +16,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -31,10 +30,9 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-)
 
-//go:embed web
-var embedded embed.FS
+	"song-jump/web"
+)
 
 const (
 	maxMessage = 4096             // bytes; game messages are ~200
@@ -207,15 +205,9 @@ func main() {
 	webDir := flag.String("web", "", "serve static assets from this directory instead of the built-in copy (for live editing)")
 	flag.Parse()
 
-	var assets fs.FS
+	var assets fs.FS = web.FS
 	if *webDir != "" {
 		assets = os.DirFS(*webDir)
-	} else {
-		sub, err := fs.Sub(embedded, "web")
-		if err != nil {
-			log.Fatal(err)
-		}
-		assets = sub
 	}
 
 	h := &hub{clients: map[int]*client{}}

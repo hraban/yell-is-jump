@@ -5,7 +5,7 @@ WAV file, and takes screenshots. Run inside `nix develop`:
 import functools, http.server, os, subprocess, sys, threading, time
 from playwright.sync_api import sync_playwright
 
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "playtest-out")
 os.makedirs(out, exist_ok=True)
 

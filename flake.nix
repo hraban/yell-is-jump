@@ -15,7 +15,7 @@
           packages = [
             (pkgs.python3.withPackages (ps: [ ps.playwright ]))
             pkgs.sox # generate test audio for the fake microphone
-            pkgs.static-web-server # live dev: static-web-server -p 8000 -d . -e false
+            pkgs.static-web-server # live dev: static-web-server -p 8000 -d web -e false
           ];
           PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
@@ -32,7 +32,7 @@
             text = ''
               echo "Yell Is Jump on http://localhost:8000"
               exec static-web-server \
-                --host 127.0.0.1 --port 8000 --root ${self}
+                --host 127.0.0.1 --port 8000 --root ${self}/web
             '';
           });
         };

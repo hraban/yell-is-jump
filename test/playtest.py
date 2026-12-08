@@ -29,16 +29,16 @@ def playtest_url(url, out):
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
 
-    # 2 s near-silence (calibration), then alternating loud / soft / silent hum.
+    # 2 s near-silence (calibration), then loud low / soft high / silent / mid hum.
     wav = os.path.join(out, "mic.wav")
     subprocess.run(["sox", "-n", "-r", "48000", "-c", "1", wav,
                     "synth", "2", "sine", "220", "vol", "0.002", ":",
-                    "synth", "1.5", "sine", "220", "vol", "0.6", ":",
-                    "synth", "1", "sine", "220", "vol", "0.05", ":",
+                    "synth", "1.5", "sine", "110", "vol", "0.6", ":",
+                    "synth", "1", "sine", "600", "vol", "0.05", ":",
                     "synth", "1", "sine", "220", "vol", "0.0", ":",
-                    "synth", "2", "sine", "220", "vol", "0.3"], check=True)
+                    "synth", "2", "sine", "440", "vol", "0.3"], check=True)
 
-    state = "({mode, score, level: +level.toFixed(2), h: Math.round(blob.h), floor: +noiseFloor.toFixed(1), micOK})"
+    state = "({mode, score, level: +level.toFixed(2), h: Math.round(blob.h), hz: Math.round(pitchHz), pitch: +pitch.toFixed(2), v: Math.round(speed()), floor: +noiseFloor.toFixed(1), micOK})"
     with sync_playwright() as p:
         b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                                     f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])

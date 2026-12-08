@@ -5,7 +5,13 @@ const W = 960,
   T = 24,
   GY = 480,
   ROWS = 20;
-const SPEED = 170; // constant horizontal speed (px/s)
+// Horizontal speed is v = SPEED_MIN + SPEED_PITCH * pitch, with pitch in 0..1
+// (log-scaled between PITCH_LO and PITCH_HI Hz). Silence / unvoiced sound counts
+// as pitch 0, so the blob always creeps forward at SPEED_MIN.
+const SPEED_MIN = 100; // px/s at the lowest pitch (or silence)
+const SPEED_PITCH = 200; // extra px/s at the highest pitch
+const PITCH_LO = 90, // Hz mapped to pitch 0
+  PITCH_HI = 700; // Hz mapped to pitch 1
 const BX = 230; // blob screen x
 const R = 17; // blob radius
 const HMAX = ROWS * T - 2 * R;
@@ -158,6 +164,10 @@ let noiseFloor = -60,
 let micLevel = 0,
   kbLevel = 0,
   level = 0;
+let micPitch = 0, // smoothed mic pitch, 0..1
+  kbPitch = 0,
+  pitch = 0,
+  pitchHz = 0; // last raw detected frequency, for debugging / the HUD
 let calibSamples = [];
 const statusEl = document.getElementById("status");
 const rangeEl = document.getElementById("range");
@@ -182,7 +192,7 @@ async function startMic() {
     });
     const src = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 1024;
+    analyser.fftSize = 2048; // ~43 ms at 48 kHz: room for low voices
     src.connect(analyser);
     abuf = new Float32Array(analyser.fftSize);
     micOK = true;
@@ -200,13 +210,80 @@ function readDb() {
   for (let i = 0; i < abuf.length; i++) s += abuf[i] * abuf[i];
   return 20 * Math.log10(Math.sqrt(s / abuf.length) + 1e-9);
 }
+// McLeod-style pitch detector on the buffer readDb() just filled: normalized
+// square difference function, first key maximum above 0.85 * the global max,
+// parabolic interpolation. Returns Hz, or 0 if the sound isn't clearly pitched.
+function detectPitch(buf, sr) {
+  const n = buf.length,
+    minLag = Math.floor(sr / 1200),
+    maxLag = Math.min(Math.floor(sr / 60), n >> 1);
+  const nsdf = new Float32Array(maxLag + 2);
+  for (let lag = minLag; lag <= maxLag + 1; lag++) {
+    let acf = 0,
+      m = 0;
+    for (let i = 0; i < n - lag; i++) {
+      const a = buf[i],
+        b = buf[i + lag];
+      acf += a * b;
+      m += a * a + b * b;
+    }
+    nsdf[lag] = m > 0 ? (2 * acf) / m : 0;
+  }
+  // collect the highest point of every positive lobe (after the first dip)
+  const peaks = [];
+  let lag = minLag;
+  while (lag <= maxLag && nsdf[lag] > 0) lag++;
+  while (lag <= maxLag) {
+    while (lag <= maxLag && nsdf[lag] <= 0) lag++;
+    let best = -1;
+    while (lag <= maxLag && nsdf[lag] > 0) {
+      if (best < 0 || nsdf[lag] > nsdf[best]) best = lag;
+      lag++;
+    }
+    if (best > 0) peaks.push(best);
+  }
+  if (!peaks.length) return 0;
+  const top = Math.max(...peaks.map((p) => nsdf[p]));
+  if (top < 0.6) return 0; // noise / breath: no clear pitch
+  const p = peaks.find((p) => nsdf[p] >= 0.85 * top);
+  const a = nsdf[p - 1],
+    b = nsdf[p],
+    c = nsdf[p + 1];
+  const den = a - 2 * b + c;
+  const shift = den !== 0 ? (0.5 * (a - c)) / den : 0;
+  return sr / (p + shift);
+}
+function hzToPitch(hz) {
+  if (hz <= 0) return 0;
+  const t = Math.log(hz / PITCH_LO) / Math.log(PITCH_HI / PITCH_LO);
+  return Math.min(1, Math.max(0, t));
+}
+function speed() {
+  return SPEED_MIN + SPEED_PITCH * pitch;
+}
+
 function updateLevel(dt) {
-  let raw = 0;
+  let raw = 0,
+    rawPitch = -1; // -1: no fresh pitch reading this frame
   if (micOK) {
     const db = readDb();
     if (mode === "calib") calibSamples.push(db);
     raw = Math.min(1, Math.max(0, (db - (noiseFloor + 8)) / rangeDb));
+    // only trust pitch when there's actually some voice above the room noise
+    if (raw > 0.02) {
+      pitchHz = detectPitch(abuf, audioCtx.sampleRate);
+      if (pitchHz > 0) rawPitch = hzToPitch(pitchHz);
+    } else pitchHz = 0;
+    if (rawPitch >= 0)
+      micPitch += (rawPitch - micPitch) * (1 - Math.exp(-dt * 10));
+    // unvoiced or silent: glide back down to the base speed
+    else micPitch -= micPitch * (1 - Math.exp(-dt * 3));
   }
+  // keyboard fallback for pitch: hold RIGHT ARROW to sing higher
+  kbPitch = rightHeld
+    ? Math.min(1, kbPitch + dt * 1.5)
+    : Math.max(0, kbPitch - dt * 2);
+  pitch = Math.max(micPitch, kbPitch);
   // fast attack, slower release: keeps the blob from jittering
   const k = raw > micLevel ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 7);
   micLevel += (raw - micLevel) * k;
@@ -231,7 +308,8 @@ let obstacles = [],
 let blob = { h: 0, vh: 0, dx: 0, sq: 0 };
 let quietSinceBonk = false,
   yellHold = 0;
-let spaceHeld = false;
+let spaceHeld = false,
+  rightHeld = false;
 
 // ---------------------------------------------------------------- level rng
 // Obstacles come from a seeded PRNG (mulberry32) so a course can be replayed.
@@ -384,7 +462,7 @@ function update(dt) {
   }
 
   // ---- play
-  camX += SPEED * dt;
+  camX += speed() * dt;
   while (nextObsX < camX + W + 200) genObstacle();
   obstacles = obstacles.filter((o) => o.x + o.w * T > camX - 50);
 
@@ -634,7 +712,28 @@ function drawMeter() {
   }
 }
 
+// horizontal pitch / speed meter along the top
+function drawPitchMeter() {
+  const n = 12,
+    x0 = 40,
+    y = 14,
+    lit = Math.round(pitch * n);
+  for (let i = 0; i < n; i++)
+    wobRect(
+      x0 + i * 16,
+      y,
+      12,
+      12,
+      700 + i,
+      i < lit || i === 0 ? (i >= 9 ? COL.pink : COL.green) : COL.meterOff,
+      3,
+      1.4,
+    );
+  drawText("pitch is speed", x0, y + 26, 13, COL.dim, "left");
+}
+
 function drawHud() {
+  drawPitchMeter();
   drawText(`${score}`, W - 24, 28, 26, COL.yellow, "right");
   drawText(`best ${best}`, W - 24, 56, 15, COL.dim, "right");
   if (bannerT > 0) {
@@ -679,9 +778,15 @@ function draw() {
       130,
       46,
     );
-    drawText("the blob walks on its own.", W / 2, 220, 20, COL.text);
     drawText(
       "yell, sing or hum: the louder you are, the higher it floats.",
+      W / 2,
+      220,
+      20,
+      COL.text,
+    );
+    drawText(
+      "the higher your pitch, the faster it rolls. deep is slow.",
       W / 2,
       250,
       20,
@@ -705,7 +810,7 @@ function draw() {
       24,
     );
     drawText(
-      "(it will ask for your microphone. no mic? hold SPACE instead)",
+      "(it will ask for your microphone. no mic? hold SPACE to rise, RIGHT to speed up)",
       W / 2,
       400,
       15,
@@ -793,6 +898,11 @@ cv.addEventListener("pointerdown", () => {
   else if (mode === "bonk") retry();
 });
 addEventListener("keydown", (e) => {
+  if (e.code === "ArrowRight") {
+    e.preventDefault();
+    rightHeld = true;
+    return;
+  }
   if (e.code !== "Space") return;
   e.preventDefault();
   if (e.repeat) return;
@@ -805,6 +915,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => {
   if (e.code === "Space") spaceHeld = false;
+  if (e.code === "ArrowRight") rightHeld = false;
 });
 document.getElementById("recal").addEventListener("click", async (e) => {
   e.currentTarget.blur();

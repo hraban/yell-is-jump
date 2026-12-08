@@ -47,3 +47,4 @@ with sync_playwright() as p:
     time.sleep(2.5); pg.screenshot(path=f"{out}/05-late.png"); print("late", pg.evaluate(state))
     print("errors:", errs)
     b.close()
+sys.exit(1 if errs else 0)

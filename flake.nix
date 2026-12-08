@@ -22,6 +22,21 @@
         };
       });
 
+      # `nix flake check` runs the headless play-test; screenshots end up in $out.
+      checks = forAll (pkgs: {
+        playtest = pkgs.runCommand "song-jump-playtest" {
+          nativeBuildInputs = [
+            (pkgs.python3.withPackages (ps: [ ps.playwright ]))
+            pkgs.sox
+          ];
+          PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+        } ''
+          export HOME=$TMPDIR
+          python3 ${self}/test/playtest.py $out
+        '';
+      });
+
       # `nix run` serves the game on http://localhost:8000
       apps = forAll (pkgs: {
         default = {

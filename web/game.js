@@ -233,7 +233,31 @@ let quietSinceBonk = false,
   yellHold = 0;
 let spaceHeld = false;
 
+// ---------------------------------------------------------------- level rng
+// Obstacles come from a seeded PRNG (mulberry32) so a course can be replayed.
+// `?seed=N` in the URL pins the seed: every run and retry gets the same course.
+// Without it, each run picks a fresh random seed (stored in `levelSeed`).
+function mulberry32(a) {
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const SEED_PARAM = new URLSearchParams(location.search).get("seed");
+const FIXED_SEED =
+  SEED_PARAM === null
+    ? null
+    : /^-?\d+$/.test(SEED_PARAM)
+      ? Number(SEED_PARAM) | 0
+      : strHash(SEED_PARAM);
+let levelSeed = 0,
+  levelRnd = Math.random;
+
 function reset() {
+  levelSeed = FIXED_SEED ?? (Math.random() * 4294967296) | 0;
+  levelRnd = mulberry32(levelSeed);
   camX = 0;
   score = 0;
   obstacles = [];
@@ -246,7 +270,7 @@ reset();
 
 function genObstacle() {
   const d = obsCount++;
-  const rnd = Math.random;
+  const rnd = levelRnd;
   const w = d > 20 && rnd() < 0.3 ? 3 : 2;
   const gateP = d < 4 ? 0 : Math.min(0.65, 0.3 + d * 0.015);
   let o;

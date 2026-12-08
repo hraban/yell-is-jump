@@ -1,14 +1,32 @@
-"""Headless play-test: serves the page, feeds chromium a fake microphone from a
-WAV file, and takes screenshots. Run inside `nix develop`:
-    python3 test/playtest.py OUTDIR
+"""Headless play-test: feeds chromium a fake microphone from a WAV file and
+takes screenshots. Run inside `nix develop`:
+    python3 test/playtest.py [OUTDIR]                  # serve ./web ourselves
+    python3 test/playtest.py --dir DIR [OUTDIR]        # serve static assets from DIR
+    python3 test/playtest.py --url URL [OUTDIR]        # hit an already-running server
 """
-import functools, http.server, os, subprocess, sys, threading, time
+import argparse, functools, http.server, os, subprocess, sys, threading, time
 from playwright.sync_api import sync_playwright
 
+DEFAULT_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 
-def main():
-    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
-    out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "playtest-out")
+
+def playtest_dir(root, out):
+    """Serve the static assets in `root` on a throwaway local port and play-test them."""
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=os.path.abspath(root))
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        return playtest_url(f"http://127.0.0.1:{srv.server_address[1]}/index.html", out)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def playtest_url(url, out):
+    """Play-test the game at `url` (a web server that is already hosting it).
+    Screenshots and the generated mic WAV go to `out`. Returns 0 on success."""
+    out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
 
     # 2 s near-silence (calibration), then alternating loud / soft / silent hum.
@@ -19,12 +37,6 @@ def main():
                     "synth", "1", "sine", "220", "vol", "0.05", ":",
                     "synth", "1", "sine", "220", "vol", "0.0", ":",
                     "synth", "2", "sine", "220", "vol", "0.3"], check=True)
-
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-    handler.log_message = lambda *a: None
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{srv.server_address[1]}/index.html"
 
     state = "({mode, score, level: +level.toFixed(2), h: Math.round(blob.h), floor: +noiseFloor.toFixed(1), micOK})"
     with sync_playwright() as p:
@@ -50,6 +62,18 @@ def main():
         print("errors:", errs)
         b.close()
     return 1 if errs else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--dir", default=DEFAULT_ROOT, help="directory of static assets to serve (default: ./web)")
+    src.add_argument("--url", help="URL of a web server already hosting the game")
+    ap.add_argument("out", nargs="?", default="playtest-out", help="output directory (default: playtest-out)")
+    args = ap.parse_args()
+    if args.url:
+        return playtest_url(args.url, args.out)
+    return playtest_dir(args.dir, args.out)
 
 
 if __name__ == "__main__":

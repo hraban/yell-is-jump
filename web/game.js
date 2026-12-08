@@ -1,25 +1,44 @@
 "use strict";
 // ---------------------------------------------------------------- constants
-const W = 960, H = 540, T = 24, GY = 480, ROWS = 20;
-const SPEED = 170;          // constant horizontal speed (px/s)
-const BX = 230;             // blob screen x
-const R = 17;               // blob radius
+const W = 960,
+  H = 540,
+  T = 24,
+  GY = 480,
+  ROWS = 20;
+const SPEED = 170; // constant horizontal speed (px/s)
+const BX = 230; // blob screen x
+const R = 17; // blob radius
 const HMAX = ROWS * T - 2 * R;
-const FONT = 'ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif';
+const FONT =
+  'ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif';
 const COL = {
-  bg: '#0e0f16', grid: '#151724', cloud: '#171927',
-  ground: '#2d2f45', groundTop: '#5d8f45',
-  wall: '#8a5a44', wallDark: '#6b4334',
-  gate: '#4a5bb0', gateDark: '#38468a', gateEdge: '#6c7ed6',
-  blob: '#f3ead9', cheek: '#f29bb6', ink: '#14141c',
-  text: '#f3ead9', yellow: '#f2d65c', pink: '#e7739c', green: '#8fc46a',
-  meterOff: '#22243a', dim: '#8c8aa8',
+  bg: "#0e0f16",
+  grid: "#151724",
+  cloud: "#171927",
+  ground: "#2d2f45",
+  groundTop: "#5d8f45",
+  wall: "#8a5a44",
+  wallDark: "#6b4334",
+  gate: "#4a5bb0",
+  gateDark: "#38468a",
+  gateEdge: "#6c7ed6",
+  blob: "#f3ead9",
+  cheek: "#f29bb6",
+  ink: "#14141c",
+  text: "#f3ead9",
+  yellow: "#f2d65c",
+  pink: "#e7739c",
+  green: "#8fc46a",
+  meterOff: "#22243a",
+  dim: "#8c8aa8",
 };
 
 // ---------------------------------------------------------------- canvas
-const cv = document.getElementById('c');
-const ctx = cv.getContext('2d');
-let scale = 1, offX = 0, offY = 0;
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+let scale = 1,
+  offX = 0,
+  offY = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   cv.width = Math.floor(innerWidth * dpr);
@@ -28,65 +47,88 @@ function resize() {
   offX = (cv.width - W * scale) / 2;
   offY = (cv.height - H * scale) / 2;
 }
-addEventListener('resize', resize);
+addEventListener("resize", resize);
 resize();
 
 // ---------------------------------------------------------------- wobble helpers
 // Everything "boils" between 3 hand-drawn-looking frames, a few times a second.
-let now = 0, wf = 0;
+let now = 0,
+  wf = 0;
 function hash(a, b, c) {
-  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2246822519);
+  let h =
+    Math.imul(a | 0, 374761393) ^
+    Math.imul(b | 0, 668265263) ^
+    Math.imul(c | 0, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
-function strHash(s) { let h = 7; for (const ch of s) h = Math.imul(h, 31) + ch.charCodeAt(0) | 0; return h; }
+function strHash(s) {
+  let h = 7;
+  for (const ch of s) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return h;
+}
 
 function wobRect(x, y, w, h, seed, col, c = 4, amp = 2.4) {
-  const p = [[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + h - c],
-             [x + w - c, y + h], [x + c, y + h], [x, y + h - c], [x, y + c]];
+  const p = [
+    [x + c, y],
+    [x + w - c, y],
+    [x + w, y + c],
+    [x + w, y + h - c],
+    [x + w - c, y + h],
+    [x + c, y + h],
+    [x, y + h - c],
+    [x, y + c],
+  ];
   ctx.fillStyle = col;
   ctx.beginPath();
   for (let i = 0; i < p.length; i++) {
-    const jx = (hash(seed, wf, i * 2) - .5) * amp, jy = (hash(seed, wf, i * 2 + 1) - .5) * amp;
-    if (i) ctx.lineTo(p[i][0] + jx, p[i][1] + jy); else ctx.moveTo(p[i][0] + jx, p[i][1] + jy);
+    const jx = (hash(seed, wf, i * 2) - 0.5) * amp,
+      jy = (hash(seed, wf, i * 2 + 1) - 0.5) * amp;
+    if (i) ctx.lineTo(p[i][0] + jx, p[i][1] + jy);
+    else ctx.moveTo(p[i][0] + jx, p[i][1] + jy);
   }
   ctx.closePath();
   ctx.fill();
 }
-function wobCircle(x, y, r, seed, col, sx = 1, sy = 1, n = 16, amp = .08) {
+function wobCircle(x, y, r, seed, col, sx = 1, sy = 1, n = 16, amp = 0.08) {
   ctx.fillStyle = col;
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
-    const a = i / n * Math.PI * 2;
-    const rr = r * (1 + (hash(seed, wf, i) - .5) * amp);
-    const px = x + Math.cos(a) * rr * sx, py = y + Math.sin(a) * rr * sy;
-    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    const a = (i / n) * Math.PI * 2;
+    const rr = r * (1 + (hash(seed, wf, i) - 0.5) * amp);
+    const px = x + Math.cos(a) * rr * sx,
+      py = y + Math.sin(a) * rr * sy;
+    if (i) ctx.lineTo(px, py);
+    else ctx.moveTo(px, py);
   }
   ctx.closePath();
   ctx.fill();
 }
-function drawText(str, x, y, size, color, align = 'center') {
+function drawText(str, x, y, size, color, align = "center") {
   ctx.font = `800 ${size}px ${FONT}`;
-  ctx.textBaseline = 'middle';
+  ctx.textBaseline = "middle";
   ctx.fillStyle = color;
   const w = ctx.measureText(str).width;
-  let cx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
   for (let i = 0; i < str.length; i++) {
     const ch = str[i];
-    const jx = (hash(i, wf, ch.charCodeAt(0)) - .5) * size * .07;
-    const jy = (hash(i + 99, wf, ch.charCodeAt(0)) - .5) * size * .09;
+    const jx = (hash(i, wf, ch.charCodeAt(0)) - 0.5) * size * 0.07;
+    const jy = (hash(i + 99, wf, ch.charCodeAt(0)) - 0.5) * size * 0.09;
     ctx.fillText(ch, cx + jx, y + jy);
     cx += ctx.measureText(ch).width;
   }
 }
 function wordWidth(str, size) {
   ctx.font = `800 ${size}px ${FONT}`;
-  return ctx.measureText(str).width + size * .7;
+  return ctx.measureText(str).width + size * 0.7;
 }
 // A "rule word" tile: outlined (noun-ish) or filled (property-ish).
 function drawWord(str, x, y, size, color, filled) {
-  const bw = wordWidth(str, size), bh = size * 1.4;
-  const bx = x - bw / 2, by = y - bh / 2, seed = strHash(str);
+  const bw = wordWidth(str, size),
+    bh = size * 1.4;
+  const bx = x - bw / 2,
+    by = y - bh / 2,
+    seed = strHash(str);
   wobRect(bx, by, bw, bh, seed, color, 6);
   if (filled) {
     drawText(str, x, y + 1, size, COL.ink);
@@ -96,32 +138,47 @@ function drawWord(str, x, y, size, color, filled) {
   }
 }
 function drawWords(words, cx, y, size) {
-  const gap = size * .45;
-  const ws = words.map(w => wordWidth(w[0], size));
+  const gap = size * 0.45;
+  const ws = words.map((w) => wordWidth(w[0], size));
   let x = cx - (ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1)) / 2;
   words.forEach((w, i) => {
-    if (w[2] === 'plain') drawText(w[0], x + ws[i] / 2, y, size, w[1]);
+    if (w[2] === "plain") drawText(w[0], x + ws[i] / 2, y, size, w[1]);
     else drawWord(w[0], x + ws[i] / 2, y, size, w[1], w[2]);
     x += ws[i] + gap;
   });
 }
 
 // ---------------------------------------------------------------- audio
-let audioCtx = null, analyser = null, abuf = null, micOK = false;
-let noiseFloor = -60, rangeDb = 30;
-let micLevel = 0, kbLevel = 0, level = 0;
+let audioCtx = null,
+  analyser = null,
+  abuf = null,
+  micOK = false;
+let noiseFloor = -60,
+  rangeDb = 30;
+let micLevel = 0,
+  kbLevel = 0,
+  level = 0;
 let calibSamples = [];
-const statusEl = document.getElementById('status');
-const rangeEl = document.getElementById('range');
-rangeEl.addEventListener('input', () => { rangeDb = +rangeEl.value; });
+const statusEl = document.getElementById("status");
+const rangeEl = document.getElementById("range");
+rangeEl.addEventListener("input", () => {
+  rangeDb = +rangeEl.value;
+});
 rangeDb = +rangeEl.value;
 
 async function startMic() {
-  if (micOK) { audioCtx.resume(); return true; }
+  if (micOK) {
+    audioCtx.resume();
+    return true;
+  }
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
     });
     const src = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
@@ -129,11 +186,11 @@ async function startMic() {
     src.connect(analyser);
     abuf = new Float32Array(analyser.fftSize);
     micOK = true;
-    statusEl.textContent = 'mic: on';
+    statusEl.textContent = "mic: on";
     return true;
   } catch (e) {
-    console.warn('microphone unavailable', e);
-    statusEl.textContent = 'mic: blocked (hold SPACE)';
+    console.warn("microphone unavailable", e);
+    statusEl.textContent = "mic: blocked (hold SPACE)";
     return false;
   }
 }
@@ -147,28 +204,41 @@ function updateLevel(dt) {
   let raw = 0;
   if (micOK) {
     const db = readDb();
-    if (mode === 'calib') calibSamples.push(db);
+    if (mode === "calib") calibSamples.push(db);
     raw = Math.min(1, Math.max(0, (db - (noiseFloor + 8)) / rangeDb));
   }
   // fast attack, slower release: keeps the blob from jittering
   const k = raw > micLevel ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 7);
   micLevel += (raw - micLevel) * k;
   // keyboard fallback: hold space to "yell" gradually louder
-  kbLevel = spaceHeld ? Math.min(1, kbLevel + dt * 1.1) : Math.max(0, kbLevel - dt * 1.6);
+  kbLevel = spaceHeld
+    ? Math.min(1, kbLevel + dt * 1.1)
+    : Math.max(0, kbLevel - dt * 1.6);
   level = Math.max(micLevel, kbLevel);
 }
 
 // ---------------------------------------------------------------- game state
-let mode = 'title';         // title | calib | play | bonk
+let mode = "title"; // title | calib | play | bonk
 let modeT = 0;
-let camX = 0, score = 0, best = +(localStorage.getItem('yellIsJumpBest') || 0);
-let obstacles = [], nextObsX = 0, obsCount = 0, bannerT = 0, bannerLevel = 1;
+let camX = 0,
+  score = 0,
+  best = +(localStorage.getItem("yellIsJumpBest") || 0);
+let obstacles = [],
+  nextObsX = 0,
+  obsCount = 0,
+  bannerT = 0,
+  bannerLevel = 1;
 let blob = { h: 0, vh: 0, dx: 0, sq: 0 };
-let quietSinceBonk = false, yellHold = 0;
+let quietSinceBonk = false,
+  yellHold = 0;
 let spaceHeld = false;
 
 function reset() {
-  camX = 0; score = 0; obstacles = []; obsCount = 0; nextObsX = BX + 760;
+  camX = 0;
+  score = 0;
+  obstacles = [];
+  obsCount = 0;
+  nextObsX = BX + 760;
   blob = { h: 0, vh: 0, dx: 0, sq: 0 };
   bannerT = 0;
 }
@@ -177,52 +247,67 @@ reset();
 function genObstacle() {
   const d = obsCount++;
   const rnd = Math.random;
-  const w = d > 20 && rnd() < .3 ? 3 : 2;
-  const gateP = d < 4 ? 0 : Math.min(.65, .3 + d * .015);
+  const w = d > 20 && rnd() < 0.3 ? 3 : 2;
+  const gateP = d < 4 ? 0 : Math.min(0.65, 0.3 + d * 0.015);
   let o;
   if (rnd() < gateP) {
-    const gap = Math.max(d < 35 ? 3 : 2, Math.min(9, Math.round(9 - d * .15 + rnd() * 1.5)));
-    const bot = Math.floor(rnd() * (ROWS - 1 - gap + 1));   // 0 .. 19-gap
-    o = { type: 'gate', gap, bot };
+    const gap = Math.max(
+      d < 35 ? 3 : 2,
+      Math.min(9, Math.round(9 - d * 0.15 + rnd() * 1.5)),
+    );
+    const bot = Math.floor(rnd() * (ROWS - 1 - gap + 1)); // 0 .. 19-gap
+    o = { type: "gate", gap, bot };
   } else {
-    const hT = Math.max(1, Math.min(17, Math.round(1 + d * .4 + rnd() * 3)));
-    o = { type: 'pillar', hT };
+    const hT = Math.max(1, Math.min(17, Math.round(1 + d * 0.4 + rnd() * 3)));
+    o = { type: "pillar", hT };
   }
-  o.x = nextObsX; o.w = w; o.id = d + 1; o.passed = false;
+  o.x = nextObsX;
+  o.w = w;
+  o.id = d + 1;
+  o.passed = false;
   obstacles.push(o);
   nextObsX += o.w * T + T * (11 + rnd() * 5);
 }
 
 function rectsOf(o) {
-  const sx = o.x - camX, w = o.w * T;
-  if (o.type === 'pillar') return [{ x: sx, y: GY - o.hT * T, w, h: o.hT * T }];
+  const sx = o.x - camX,
+    w = o.w * T;
+  if (o.type === "pillar") return [{ x: sx, y: GY - o.hT * T, w, h: o.hT * T }];
   const r = [];
   if (o.bot > 0) r.push({ x: sx, y: GY - o.bot * T, w, h: o.bot * T });
   const topY = GY - (o.bot + o.gap) * T;
   if (topY > 0) r.push({ x: sx, y: 0, w, h: topY });
   return r;
 }
-function blobCenter() { return { x: BX + blob.dx, y: GY - blob.h - R }; }
+function blobCenter() {
+  return { x: BX + blob.dx, y: GY - blob.h - R };
+}
 function hits(rc, cx, cy, r) {
   const nx = Math.max(rc.x, Math.min(cx, rc.x + rc.w));
   const ny = Math.max(rc.y, Math.min(cy, rc.y + rc.h));
   return (nx - cx) ** 2 + (ny - cy) ** 2 < r * r;
 }
 
-function setMode(m) { mode = m; modeT = 0; }
+function setMode(m) {
+  mode = m;
+  modeT = 0;
+}
 
 let starting = false;
 async function begin() {
-  if (mode !== 'title' || starting) return;
+  if (mode !== "title" || starting) return;
   starting = true;
   const ok = await startMic();
   reset();
-  if (ok) { calibSamples = []; setMode('calib'); } else setMode('play');
+  if (ok) {
+    calibSamples = [];
+    setMode("calib");
+  } else setMode("play");
 }
 function retry() {
-  if (mode !== 'bonk' || modeT < .6) return;
+  if (mode !== "bonk" || modeT < 0.6) return;
   reset();
-  setMode('play');
+  setMode("play");
 }
 
 // ---------------------------------------------------------------- update
@@ -231,36 +316,45 @@ function update(dt) {
   updateLevel(dt);
   bannerT = Math.max(0, bannerT - dt);
 
-  if (mode === 'calib') {
+  if (mode === "calib") {
     blob.h = 0;
     if (modeT > 1.6) {
       const s = calibSamples.slice().sort((a, b) => a - b);
-      noiseFloor = Math.max(-80, s.length ? s[Math.floor(s.length * .6)] : -60);
-      setMode('play');
+      noiseFloor = Math.max(
+        -80,
+        s.length ? s[Math.floor(s.length * 0.6)] : -60,
+      );
+      setMode("play");
     }
     return;
   }
-  if (mode === 'title') {
+  if (mode === "title") {
     blob.h = Math.abs(Math.sin(now * 2.2)) * 30;
     return;
   }
-  if (mode === 'bonk') {
+  if (mode === "bonk") {
     // gentle: slide back a touch and settle onto whatever is below
     blob.dx += (-10 - blob.dx) * (1 - Math.exp(-dt * 10));
     const c = blobCenter();
     let floor = 0;
-    for (const o of obstacles) for (const rc of rectsOf(o)) {
-      if (rc.x < c.x + R && rc.x + rc.w > c.x - R && rc.y >= c.y) floor = Math.max(floor, GY - rc.y);
-    }
+    for (const o of obstacles)
+      for (const rc of rectsOf(o)) {
+        if (rc.x < c.x + R && rc.x + rc.w > c.x - R && rc.y >= c.y)
+          floor = Math.max(floor, GY - rc.y);
+      }
     blob.vh -= 900 * dt;
     blob.h += blob.vh * dt;
-    if (blob.h <= floor) { blob.h = floor; blob.vh = 0; }
+    if (blob.h <= floor) {
+      blob.h = floor;
+      blob.vh = 0;
+    }
     blob.sq += (1 - blob.sq) * (1 - Math.exp(-dt * 8));
     // yell-to-retry, once you've gone quiet first
-    if (modeT > .8) {
-      if (micLevel < .15) quietSinceBonk = true;
-      if (quietSinceBonk && micLevel > .5) yellHold += dt; else yellHold = 0;
-      if (yellHold > .3) retry();
+    if (modeT > 0.8) {
+      if (micLevel < 0.15) quietSinceBonk = true;
+      if (quietSinceBonk && micLevel > 0.5) yellHold += dt;
+      else yellHold = 0;
+      if (yellHold > 0.3) retry();
     }
     return;
   }
@@ -268,7 +362,7 @@ function update(dt) {
   // ---- play
   camX += SPEED * dt;
   while (nextObsX < camX + W + 200) genObstacle();
-  obstacles = obstacles.filter(o => o.x + o.w * T > camX - 50);
+  obstacles = obstacles.filter((o) => o.x + o.w * T > camX - 50);
 
   const target = level * HMAX;
   if (target > blob.h) {
@@ -278,23 +372,35 @@ function update(dt) {
   } else {
     blob.vh = Math.min(blob.vh, 120) - 1300 * dt;
     blob.h += blob.vh * dt;
-    if (blob.h < target) { blob.h = target; blob.vh = 0; }
+    if (blob.h < target) {
+      blob.h = target;
+      blob.vh = 0;
+    }
   }
 
   const c = blobCenter();
   for (const o of obstacles) {
     for (const rc of rectsOf(o)) {
-      if (hits(rc, c.x, c.y, R * .82)) {
-        setMode('bonk');
-        blob.vh = 0; blob.sq = 0; quietSinceBonk = false; yellHold = 0;
-        if (score > best) { best = score; localStorage.setItem('yellIsJumpBest', best); }
+      if (hits(rc, c.x, c.y, R * 0.82)) {
+        setMode("bonk");
+        blob.vh = 0;
+        blob.sq = 0;
+        quietSinceBonk = false;
+        yellHold = 0;
+        if (score > best) {
+          best = score;
+          localStorage.setItem("yellIsJumpBest", best);
+        }
         return;
       }
     }
     if (!o.passed && o.x + o.w * T - camX < c.x - R) {
       o.passed = true;
       score++;
-      if (score % 10 === 0) { bannerT = 2.2; bannerLevel = score / 10 + 1; }
+      if (score % 10 === 0) {
+        bannerT = 2.2;
+        bannerLevel = score / 10 + 1;
+      }
     }
   }
 }
@@ -307,15 +413,26 @@ function drawBackground() {
   ctx.strokeStyle = COL.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let x = -(camX % T); x < W; x += T) { ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, GY); }
-  for (let y = GY; y >= 0; y -= T) { ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
+  for (let x = -(camX % T); x < W; x += T) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, GY);
+  }
+  for (let y = GY; y >= 0; y -= T) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(W, y + 0.5);
+  }
   ctx.stroke();
   // slow parallax clouds
-  const px = camX * .25 + now * 6, slot = 320;
-  for (let k = Math.floor(px / slot) - 1; k < Math.floor((px + W) / slot) + 2; k++) {
+  const px = camX * 0.25 + now * 6,
+    slot = 320;
+  for (
+    let k = Math.floor(px / slot) - 1;
+    k < Math.floor((px + W) / slot) + 2;
+    k++
+  ) {
     const x = k * slot - px + hash(k, 1, 0) * 120;
     const y = 50 + hash(k, 2, 0) * 240;
-    const s = .7 + hash(k, 3, 0) * .6;
+    const s = 0.7 + hash(k, 3, 0) * 0.6;
     wobCircle(x, y, 26 * s, k * 3, COL.cloud, 1.3, 1);
     wobCircle(x + 28 * s, y - 10 * s, 30 * s, k * 3 + 1, COL.cloud, 1.2, 1);
     wobCircle(x + 56 * s, y, 24 * s, k * 3 + 2, COL.cloud, 1.3, 1);
@@ -327,24 +444,35 @@ function drawObstacle(o) {
   if (sx > W + 10 || sx + o.w * T < -10) return;
   for (let col = 0; col < o.w; col++) {
     const x = sx + col * T;
-    if (o.type === 'pillar') {
+    if (o.type === "pillar") {
       for (let r = 0; r < o.hT; r++) {
-        const y = GY - (r + 1) * T, seed = o.id * 1000 + r * 7 + col;
+        const y = GY - (r + 1) * T,
+          seed = o.id * 1000 + r * 7 + col;
         wobRect(x + 1, y + 1, T - 2, T - 2, seed, COL.wall);
         ctx.fillStyle = COL.wallDark;
         ctx.fillRect(x + 5, y + T / 2 - 1, T - 10, 3);
         if ((r + col) % 2) ctx.fillRect(x + T / 2 - 1, y + 4, 3, T / 2 - 5);
       }
       // a little grass tuft on top
-      if (col === 0) drawTuft(sx + o.w * T / 2, GY - o.hT * T, o.id);
+      if (col === 0) drawTuft(sx + (o.w * T) / 2, GY - o.hT * T, o.id);
     } else {
       for (let r = 0; r < ROWS; r++) {
         if (r >= o.bot && r < o.bot + o.gap) continue;
-        const y = GY - (r + 1) * T, seed = o.id * 1000 + r * 7 + col;
+        const y = GY - (r + 1) * T,
+          seed = o.id * 1000 + r * 7 + col;
         const edge = r === o.bot - 1 || r === o.bot + o.gap;
-        wobRect(x + 1, y + 1, T - 2, T - 2, seed, edge ? COL.gateEdge : COL.gate);
+        wobRect(
+          x + 1,
+          y + 1,
+          T - 2,
+          T - 2,
+          seed,
+          edge ? COL.gateEdge : COL.gate,
+        );
         ctx.fillStyle = COL.gateDark;
-        ctx.beginPath(); ctx.arc(x + T / 2, y + T / 2, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + T / 2, y + T / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -355,7 +483,7 @@ function drawTuft(x, y, seed) {
     const hgt = 6 + hash(seed, wf, i + 5) * 4;
     ctx.beginPath();
     ctx.moveTo(x + i * 6 - 3, y);
-    ctx.lineTo(x + i * 6 + (hash(seed, wf, i) - .5) * 3, y - hgt);
+    ctx.lineTo(x + i * 6 + (hash(seed, wf, i) - 0.5) * 3, y - hgt);
     ctx.lineTo(x + i * 6 + 3, y);
     ctx.fill();
   }
@@ -366,49 +494,64 @@ function drawGround() {
   for (let i = start - 1; i < start + W / T + 2; i++) {
     const x = i * T - camX;
     wobRect(x + 1, GY + 1, T - 2, T - 2, i * 3, COL.groundTop);
-    for (let r = 1; r < 3; r++) wobRect(x + 1, GY + r * T + 1, T - 2, T - 2, i * 3 + r, COL.ground);
-    if (hash(i, 0, 9) < .2) drawTuft(x + T / 2, GY + 1, i);
+    for (let r = 1; r < 3; r++)
+      wobRect(x + 1, GY + r * T + 1, T - 2, T - 2, i * 3 + r, COL.ground);
+    if (hash(i, 0, 9) < 0.2) drawTuft(x + T / 2, GY + 1, i);
   }
 }
 
 function drawBlob() {
   const c = blobCenter();
-  let sy = 1 + Math.max(-.15, Math.min(.2, blob.vh / 1500));
-  if (blob.h < 1 && mode === 'play') sy *= 1 + Math.sin(now * 14) * .05;
-  if (mode === 'bonk') sy *= 1 - .22 * blob.sq;
+  let sy = 1 + Math.max(-0.15, Math.min(0.2, blob.vh / 1500));
+  if (blob.h < 1 && mode === "play") sy *= 1 + Math.sin(now * 14) * 0.05;
+  if (mode === "bonk") sy *= 1 - 0.22 * blob.sq;
   const sx = 1 / sy;
-  const cy = c.y + R * (1 - sy);            // keep feet planted when squashing
+  const cy = c.y + R * (1 - sy); // keep feet planted when squashing
   // shadow on the ground
-  ctx.fillStyle = '#1d1f2e';
+  ctx.fillStyle = "#1d1f2e";
   ctx.beginPath();
-  ctx.ellipse(c.x, GY - 2, R * Math.max(.3, 1 - blob.h / 400), 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(
+    c.x,
+    GY - 2,
+    R * Math.max(0.3, 1 - blob.h / 400),
+    3,
+    0,
+    0,
+    Math.PI * 2,
+  );
   ctx.fill();
 
-  wobCircle(c.x, cy, R, 77, COL.blob, sx, sy, 18, .07);
+  wobCircle(c.x, cy, R, 77, COL.blob, sx, sy, 18, 0.07);
   // face looks to the right
-  const ex = c.x + 3, ey = cy - 4 * sy;
+  const ex = c.x + 3,
+    ey = cy - 4 * sy;
   ctx.fillStyle = COL.ink;
-  if (mode === 'bonk') {
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  if (mode === "bonk") {
+    ctx.strokeStyle = COL.ink;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
     for (const dx of [0, 9]) {
       ctx.beginPath();
-      ctx.moveTo(ex + dx - 3, ey - 3); ctx.lineTo(ex + dx + 3, ey + 3);
-      ctx.moveTo(ex + dx + 3, ey - 3); ctx.lineTo(ex + dx - 3, ey + 3);
+      ctx.moveTo(ex + dx - 3, ey - 3);
+      ctx.lineTo(ex + dx + 3, ey + 3);
+      ctx.moveTo(ex + dx + 3, ey - 3);
+      ctx.lineTo(ex + dx - 3, ey + 3);
       ctx.stroke();
     }
     // small wavy mouth
     ctx.beginPath();
-    ctx.moveTo(ex - 1, cy + 7); ctx.quadraticCurveTo(ex + 2, cy + 4, ex + 5, cy + 7);
+    ctx.moveTo(ex - 1, cy + 7);
+    ctx.quadraticCurveTo(ex + 2, cy + 4, ex + 5, cy + 7);
     ctx.quadraticCurveTo(ex + 8, cy + 10, ex + 11, cy + 7);
     ctx.stroke();
     // three little stars drifting round its head
     for (let i = 0; i < 3; i++) {
-      const a = now * 3 + i * Math.PI * 2 / 3;
+      const a = now * 3 + (i * Math.PI * 2) / 3;
       drawStar(c.x + Math.cos(a) * 18, cy - R * sy - 6 + Math.sin(a) * 4, 4);
     }
     return;
   }
-  const blink = (now % 3.7) < .12;
+  const blink = now % 3.7 < 0.12;
   for (const dx of [0, 9]) {
     ctx.beginPath();
     if (blink) ctx.rect(ex + dx - 2.5, ey, 5, 1.6);
@@ -416,25 +559,35 @@ function drawBlob() {
     ctx.fill();
   }
   ctx.fillStyle = COL.cheek;
-  ctx.beginPath(); ctx.ellipse(c.x + 14, cy + 2, 3, 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(c.x + 14, cy + 2, 3, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
   // mouth opens as you yell
   const m = level;
   ctx.fillStyle = COL.ink;
-  if (m < .06) {
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(ex + 5, cy + 3, 3, .2, Math.PI - .2); ctx.stroke();
+  if (m < 0.06) {
+    ctx.strokeStyle = COL.ink;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(ex + 5, cy + 3, 3, 0.2, Math.PI - 0.2);
+    ctx.stroke();
   } else {
-    ctx.beginPath(); ctx.ellipse(ex + 5, cy + 5, 2 + m * 3, 1.5 + m * 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(ex + 5, cy + 5, 2 + m * 3, 1.5 + m * 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 function drawStar(x, y, r) {
   ctx.fillStyle = COL.yellow;
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5,
+      rr = i % 2 ? r * 0.45 : r;
     ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
   }
-  ctx.closePath(); ctx.fill();
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawMeter() {
@@ -443,28 +596,47 @@ function drawMeter() {
   const top = level * HMAX + 2 * R;
   for (let r = 0; r < ROWS; r++) {
     const y = GY - (r + 1) * T;
-    const lit = r * T < top - T * .5 || r === 0;
-    wobRect(6, y + 4, 14, T - 8, 500 + r, lit ? (r > 15 ? COL.pink : COL.yellow) : COL.meterOff, 3, 1.6);
+    const lit = r * T < top - T * 0.5 || r === 0;
+    wobRect(
+      6,
+      y + 4,
+      14,
+      T - 8,
+      500 + r,
+      lit ? (r > 15 ? COL.pink : COL.yellow) : COL.meterOff,
+      3,
+      1.6,
+    );
   }
 }
 
 function drawHud() {
-  drawText(`${score}`, W - 24, 28, 26, COL.yellow, 'right');
-  drawText(`best ${best}`, W - 24, 56, 15, COL.dim, 'right');
+  drawText(`${score}`, W - 24, 28, 26, COL.yellow, "right");
+  drawText(`best ${best}`, W - 24, 56, 15, COL.dim, "right");
   if (bannerT > 0) {
     ctx.globalAlpha = Math.min(1, bannerT * 2);
-    drawWords([['LEVEL', COL.pink, false], [`${bannerLevel}`, COL.yellow, true]], W / 2, 50, 26);
+    drawWords(
+      [
+        ["LEVEL", COL.pink, false],
+        [`${bannerLevel}`, COL.yellow, true],
+      ],
+      W / 2,
+      50,
+      26,
+    );
     ctx.globalAlpha = 1;
   }
 }
 
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#08080c';
+  ctx.fillStyle = "#08080c";
   ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(scale, 0, 0, scale, offX, offY);
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
 
   drawBackground();
   for (const o of obstacles) drawObstacle(o);
@@ -472,33 +644,119 @@ function draw() {
   drawBlob();
   drawMeter();
 
-  if (mode === 'title') {
-    drawWords([['YELL', COL.pink, false], ['IS', COL.text, 'plain'], ['JUMP', COL.yellow, true]], W / 2, 130, 46);
-    drawText('the blob walks on its own.', W / 2, 220, 20, COL.text);
-    drawText('yell, sing or hum: the louder you are, the higher it floats.', W / 2, 250, 20, COL.text);
-    drawText('hop the walls, squeeze through the holes.', W / 2, 280, 20, COL.text);
-    drawWords([['CLICK', COL.green, false], ['IS', COL.text, 'plain'], ['START', COL.green, true]], W / 2, 350, 24);
-    drawText('(it will ask for your microphone. no mic? hold SPACE instead)', W / 2, 400, 15, COL.dim);
-  } else if (mode === 'calib') {
-    drawWords([['YOU', COL.pink, false], ['IS', COL.text, 'plain'], ['QUIET', COL.yellow, true]], W / 2, 150, 36);
-    drawText('shh... listening to the room for a moment', W / 2, 220, 18, COL.text);
-    const n = 12, done = Math.min(n, Math.floor(modeT / 1.6 * n));
-    for (let i = 0; i < n; i++) wobRect(W / 2 - n * 13 + i * 26, 250, 20, 20, 900 + i, i < done ? COL.yellow : COL.meterOff, 4);
-  } else if (mode === 'play') {
+  if (mode === "title") {
+    drawWords(
+      [
+        ["YELL", COL.pink, false],
+        ["IS", COL.text, "plain"],
+        ["JUMP", COL.yellow, true],
+      ],
+      W / 2,
+      130,
+      46,
+    );
+    drawText("the blob walks on its own.", W / 2, 220, 20, COL.text);
+    drawText(
+      "yell, sing or hum: the louder you are, the higher it floats.",
+      W / 2,
+      250,
+      20,
+      COL.text,
+    );
+    drawText(
+      "hop the walls, squeeze through the holes.",
+      W / 2,
+      280,
+      20,
+      COL.text,
+    );
+    drawWords(
+      [
+        ["CLICK", COL.green, false],
+        ["IS", COL.text, "plain"],
+        ["START", COL.green, true],
+      ],
+      W / 2,
+      350,
+      24,
+    );
+    drawText(
+      "(it will ask for your microphone. no mic? hold SPACE instead)",
+      W / 2,
+      400,
+      15,
+      COL.dim,
+    );
+  } else if (mode === "calib") {
+    drawWords(
+      [
+        ["YOU", COL.pink, false],
+        ["IS", COL.text, "plain"],
+        ["QUIET", COL.yellow, true],
+      ],
+      W / 2,
+      150,
+      36,
+    );
+    drawText(
+      "shh... listening to the room for a moment",
+      W / 2,
+      220,
+      18,
+      COL.text,
+    );
+    const n = 12,
+      done = Math.min(n, Math.floor((modeT / 1.6) * n));
+    for (let i = 0; i < n; i++)
+      wobRect(
+        W / 2 - n * 13 + i * 26,
+        250,
+        20,
+        20,
+        900 + i,
+        i < done ? COL.yellow : COL.meterOff,
+        4,
+      );
+  } else if (mode === "play") {
     drawHud();
     if (camX < 500) {
       ctx.globalAlpha = Math.max(0, 1 - camX / 500);
-      drawText('get loud!', W / 2, 130, 26, COL.yellow);
+      drawText("get loud!", W / 2, 130, 26, COL.yellow);
       ctx.globalAlpha = 1;
     }
-  } else if (mode === 'bonk') {
+  } else if (mode === "bonk") {
     drawHud();
-    drawWords([['BLOB', COL.pink, false], ['IS', COL.text, 'plain'], ['BONK', COL.yellow, true]], W / 2, 140, 40);
-    drawText(score > 0 && score >= best ? `new best: ${score}!` : `score ${score}   ·   best ${best}`, W / 2, 210, 22, COL.text);
-    if (modeT > .8) {
-      const a = .6 + Math.sin(now * 4) * .25;
+    drawWords(
+      [
+        ["BLOB", COL.pink, false],
+        ["IS", COL.text, "plain"],
+        ["BONK", COL.yellow, true],
+      ],
+      W / 2,
+      140,
+      40,
+    );
+    drawText(
+      score > 0 && score >= best
+        ? `new best: ${score}!`
+        : `score ${score}   ·   best ${best}`,
+      W / 2,
+      210,
+      22,
+      COL.text,
+    );
+    if (modeT > 0.8) {
+      const a = 0.6 + Math.sin(now * 4) * 0.25;
       ctx.globalAlpha = a;
-      drawText(micOK ? 'yell, click or press SPACE to try again' : 'click or press SPACE to try again', W / 2, 260, 18, COL.dim);
+      drawText(
+        micOK
+          ? "yell, click or press SPACE to try again"
+          : "click or press SPACE to try again",
+        W / 2,
+        260,
+        18,
+        COL.dim,
+      );
       ctx.globalAlpha = 1;
     }
   }
@@ -506,27 +764,36 @@ function draw() {
 }
 
 // ---------------------------------------------------------------- input & loop
-cv.addEventListener('pointerdown', () => {
-  if (mode === 'title') begin();
-  else if (mode === 'bonk') retry();
+cv.addEventListener("pointerdown", () => {
+  if (mode === "title") begin();
+  else if (mode === "bonk") retry();
 });
-addEventListener('keydown', e => {
-  if (e.code !== 'Space') return;
+addEventListener("keydown", (e) => {
+  if (e.code !== "Space") return;
   e.preventDefault();
   if (e.repeat) return;
   spaceHeld = true;
-  if (mode === 'title') begin();
-  else if (mode === 'bonk') { retry(); spaceHeld = false; }
+  if (mode === "title") begin();
+  else if (mode === "bonk") {
+    retry();
+    spaceHeld = false;
+  }
 });
-addEventListener('keyup', e => { if (e.code === 'Space') spaceHeld = false; });
-document.getElementById('recal').addEventListener('click', async e => {
+addEventListener("keyup", (e) => {
+  if (e.code === "Space") spaceHeld = false;
+});
+document.getElementById("recal").addEventListener("click", async (e) => {
   e.currentTarget.blur();
-  if (await startMic()) { reset(); calibSamples = []; setMode('calib'); }
+  if (await startMic()) {
+    reset();
+    calibSamples = [];
+    setMode("calib");
+  }
 });
 
 let last = performance.now();
 function frame(t) {
-  const dt = Math.min(.05, (t - last) / 1000);
+  const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   now = t / 1000;
   wf = Math.floor(now * 4.5) % 3;

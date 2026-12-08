@@ -37,6 +37,8 @@
               enable = true;
               strict = true;
             };
+            # HTML, CSS (inline) and JS under web/.
+            programs.prettier.enable = true;
           };
 
           # Dev shell: a static file server plus a headless browser for play-testing

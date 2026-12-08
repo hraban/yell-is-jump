@@ -1,35 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Yell Is Jump</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #08080c; overflow: hidden; }
-  canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
-  #panel {
-    position: fixed; right: 12px; bottom: 12px;
-    background: #1a1b28; color: #f3ead9; border-radius: 8px; padding: 8px 12px;
-    font: 700 13px ui-rounded, "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif;
-    display: flex; gap: 12px; align-items: center; opacity: .85; user-select: none;
-  }
-  #panel input[type=range] { accent-color: #f2d65c; width: 110px; }
-  #panel button {
-    font: inherit; background: #f2d65c; color: #14141c; border: 0; border-radius: 6px;
-    padding: 4px 10px; cursor: pointer;
-  }
-  #panel .dim { color: #8c8aa8; font-weight: 600; }
-</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-<div id="panel">
-  <label>loudness needed
-    <input id="range" type="range" min="12" max="50" value="30" step="1">
-  </label>
-  <button id="recal">recalibrate</button>
-  <span id="status" class="dim">mic: off</span>
-</div>
-<script src="game.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Yell Is Jump</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #08080c;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: pointer;
+      }
+      #panel {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        background: #1a1b28;
+        color: #f3ead9;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font:
+          700 13px ui-rounded,
+          "Arial Rounded MT Bold",
+          "Comic Sans MS",
+          system-ui,
+          sans-serif;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        opacity: 0.85;
+        user-select: none;
+      }
+      #panel input[type="range"] {
+        accent-color: #f2d65c;
+        width: 110px;
+      }
+      #panel button {
+        font: inherit;
+        background: #f2d65c;
+        color: #14141c;
+        border: 0;
+        border-radius: 6px;
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      #panel .dim {
+        color: #8c8aa8;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="panel">
+      <label
+        >loudness needed
+        <input id="range" type="range" min="12" max="50" value="30" step="1" />
+      </label>
+      <button id="recal">recalibrate</button>
+      <span id="status" class="dim">mic: off</span>
+    </div>
+    <script src="game.js"></script>
+  </body>
 </html>

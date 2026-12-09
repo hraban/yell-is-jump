@@ -104,6 +104,9 @@ def multiplayer_test(url, out):
         ghost = c.evaluate("window.debug.net.activePeers()[0]")
         check(ghost["mode"] == "play" and ghost["h"] > 50, f"B sees A's ghost floating: mode {ghost['mode']} h {ghost['h']:.0f}")
         check(c.evaluate("window.debug.net.othersBusy()"), "B knows a run is under way")
+        check(a.evaluate("window.debug.input.usedKb"), "A is flagged as a keyboard player")
+        check(ghost.get("kb") is True, "B sees A's keyboard flag")
+        check(c.evaluate("!window.debug.input.usedKb"), "B (mic only) isn't flagged")
         c.screenshot(path=f"{out}/02-ghost.png")
         a.keyboard.up("Space")
         # Follow mode: A runs on (its course cleared, so it can't bonk), B
@@ -140,6 +143,10 @@ def multiplayer_test(url, out):
         check(got2 - got > 5, f"B receives A's voice while following from afar: {got2 - got} frames")
         gains = c.evaluate("window.debug.voiceGains()")
         check(gains == [[ids[0], 1]], f"B hears A at full volume while following: {gains}")
+        # A's run ends: its keyboard flag is cleared, for B too.
+        a.evaluate("window.debug.game.setMode('bonk')"); time.sleep(0.5)
+        check(not a.evaluate("window.debug.input.usedKb"), "A's keyboard flag clears when its run ends")
+        check(c.evaluate("window.debug.net.activePeers()[0].kb") is False, "B sees A's keyboard flag cleared")
         print("errors:", errs)
         b.close()
     return 1 if errs or fails else 0

@@ -88,6 +88,8 @@ export class Net {
         typeof m.name === "string" && /^[0-9a-z]{8}$/i.test(m.name)
           ? m.name
           : null,
+      // keyboard moved them this run (shown as ⌨️ after the name)
+      kb: m.kb === true,
       // blob colour; anything but #rrggbb falls back to the default
       color:
         typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color)

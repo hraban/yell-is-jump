@@ -187,8 +187,13 @@ function drawText(str, x, y, size, color, align = "center") {
   ctx.fillStyle = color;
   const w = ctx.measureText(str).width;
   let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
+  // per grapheme, so emoji (surrogates, variation selectors) stay whole
+  const chars =
+    /[^\x00-\x7f]/.test(str) && Intl.Segmenter
+      ? Array.from(new Intl.Segmenter().segment(str), (g) => g.segment)
+      : Array.from(str);
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
     const jx = (hash(i, wf, ch.charCodeAt(0)) - 0.5) * size * 0.07;
     const jy = (hash(i + 99, wf, ch.charCodeAt(0)) - 0.5) * size * 0.09;
     ctx.fillText(ch, cx + jx, y + jy);
@@ -245,6 +250,7 @@ const input = {
   spaceHeld: false,
   rightHeld: false,
   leftHeld: false,
+  usedKb: false, // keyboard moved the blob at some point this run (shown as ⌨️)
 };
 
 // One audio context for everything: mic analysis, and voice chat both ways.
@@ -449,6 +455,12 @@ function updateInput(dt) {
     ? Math.min(1, input.kbLevel + dt * 1.1)
     : Math.max(0, input.kbLevel - dt * 1.6);
   input.level = Math.max(input.micLevel, input.kbLevel);
+  // flag a run that the keyboard helped along; the flag lasts until the run ends
+  // (play only: the Space tap that starts a run from the title doesn't count)
+  if (game.mode === "play") {
+    if (input.spaceHeld || input.rightHeld || input.leftHeld)
+      input.usedKb = true;
+  } else input.usedKb = false;
 }
 // The room's noise floor: a high-ish percentile of what we heard while calibrating.
 function finishCalibration() {
@@ -688,6 +700,10 @@ function drawBlob(b) {
 // faint, so it tags the blob without competing with the course.
 const NAME_SIZE = 11,
   NAME_GAP = 14; // from the top of the blob to the name's centre line
+// The name as shown: with ⌨️ after it if the keyboard moved them this run.
+function nameLabel(name, kb) {
+  return name && kb ? `${name} ⌨️` : name;
+}
 function drawName(name, x, h, color, alpha) {
   if (!name) return;
   const a = ctx.globalAlpha;
@@ -730,7 +746,7 @@ function drawGhosts() {
         ctx.globalAlpha = 0.5;
         const ny = y - 14 > 26 ? y - 14 : y + 14;
         drawText(
-          p.name,
+          nameLabel(p.name, p.kb),
           ax + (right ? 8 : -8),
           ny,
           NAME_SIZE,
@@ -759,7 +775,7 @@ function drawGhosts() {
     const scoreGap = p.name ? NAME_GAP + 14 : 14;
     if (p.mode === "play" || p.mode === "bonk")
       drawText(`${p.score ?? 0}`, sx, GY - p.h - 2 * R - scoreGap, 13, COL.dim);
-    drawName(p.name, sx, p.h, p.color, 0.5);
+    drawName(nameLabel(p.name, p.kb), sx, p.h, p.color, 0.5);
     ctx.globalAlpha = 1;
   }
 }
@@ -871,7 +887,13 @@ function draw() {
   drawGhosts();
   const own = ownBlob();
   drawBlob(own);
-  drawName(player.name, own.x, own.h, player.color, 0.55);
+  drawName(
+    nameLabel(player.name, input.usedKb),
+    own.x,
+    own.h,
+    player.color,
+    0.55,
+  );
   drawMeter();
 
   const { mode, modeT, score, best } = game;
@@ -1141,6 +1163,7 @@ function frame(t) {
     mouth: +input.level.toFixed(2),
     score: game.score,
     name: player.name,
+    kb: input.usedKb,
     color: player.color,
     follow: watched?.id ?? 0, // the server routes voice by it
   });
